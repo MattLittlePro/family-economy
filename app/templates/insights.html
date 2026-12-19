@@ -1,0 +1,175 @@
+{% extends "base.html" %}
+{% block title %}Insikter – {{ settings.app_title }}{% endblock %}
+
+{% block head_extra %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+{% endblock %}
+
+{% block content %}
+<div class="flex flex-wrap items-center justify-between gap-3">
+  <div>
+    <h1 class="text-xl font-bold text-slate-900">Insikter – {{ report.period_label }}</h1>
+    <p class="text-xs text-slate-500">Jämfört med {{ report.previous_label }} ({{ report.prev_start_date }} – {{ report.prev_end_date }})</p>
+  </div>
+
+  <form method="get" action="/insights" class="flex flex-wrap items-center gap-2">
+    <select name="period" onchange="this.form.submit()"
+            class="min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm">
+      <option value="month" {% if report.period_type == 'month' %}selected{% endif %}>Månad</option>
+      <option value="quarter" {% if report.period_type == 'quarter' %}selected{% endif %}>Kvartal</option>
+      <option value="year" {% if report.period_type == 'year' %}selected{% endif %}>År</option>
+    </select>
+
+    <select name="year" onchange="this.form.submit()"
+            class="min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm">
+      {% for y in years %}
+      <option value="{{ y }}" {% if report.year == y %}selected{% endif %}>{{ y }}</option>
+      {% endfor %}
+    </select>
+
+    {% if report.period_type == 'month' %}
+    <select name="month" onchange="this.form.submit()"
+            class="min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm">
+      {% for m in range(1, 13) %}
+      <option value="{{ m }}" {% if report.month == m %}selected{% endif %}>{{ swedish_months[m] }}</option>
+      {% endfor %}
+    </select>
+    {% elif report.period_type == 'quarter' %}
+    <select name="quarter" onchange="this.form.submit()"
+            class="min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm">
+      {% for q in range(1, 5) %}
+      <option value="{{ q }}" {% if report.quarter == q %}selected{% endif %}>Q{{ q }}</option>
+      {% endfor %}
+    </select>
+    {% endif %}
+  </form>
+</div>
+
+<!-- KPI-kort med periodjämförelse -->
+<div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
+  <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+    <p class="text-xs text-slate-500">Inkomster</p>
+    <p class="text-xl font-bold text-emerald-700 mt-1">{{ report.total_income|sek }}</p>
+    <p class="text-xs text-slate-500 mt-1">
+      Föreg.: {{ report.prev_income|sek }}
+      {% if report.income_delta_pct is not none %}({{ '%+.1f'|format(report.income_delta_pct) }} %){% endif %}
+    </p>
+  </div>
+  <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+    <p class="text-xs text-slate-500">Utgifter</p>
+    <p class="text-xl font-bold text-rose-700 mt-1">{{ report.total_expenses|sek }}</p>
+    <p class="text-xs text-slate-500 mt-1">
+      Föreg.: {{ report.prev_expenses|sek }}
+      {% if report.expenses_delta_pct is not none %}({{ '%+.1f'|format(report.expenses_delta_pct) }} %){% endif %}
+    </p>
+  </div>
+  <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+    <p class="text-xs text-slate-500">Nettoresultat</p>
+    <p class="text-xl font-bold {% if report.net_result >= 0 %}text-teal-700{% else %}text-rose-700{% endif %} mt-1">
+      {{ report.net_result|sek_signed }}
+    </p>
+    <p class="text-xs text-slate-500 mt-1">Föreg.: {{ report.prev_net_result|sek_signed }}</p>
+  </div>
+  <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+    <p class="text-xs text-slate-500">Stående / Tillfälliga</p>
+    <p class="text-xl font-bold text-slate-900 mt-1">{{ report.fixed_share_pct }} % / {{ report.variable_share_pct }} %</p>
+    <p class="text-xs text-slate-500 mt-1">{{ report.fixed_expenses|sek }} / {{ report.variable_expenses|sek }}</p>
+  </div>
+</div>
+
+<!-- Grafer -->
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+  <section class="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+    <h2 class="text-sm font-semibold text-slate-900 mb-3">Utgifter per grupp (nu vs {{ report.previous_label }})</h2>
+    <div class="h-64"><canvas id="groupChart"></canvas></div>
+  </section>
+
+  <section class="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+    <h2 class="text-sm font-semibold text-slate-900 mb-3">Stående vs tillfälliga kostnader</h2>
+    <div class="h-64"><canvas id="cadenceChart"></canvas></div>
+  </section>
+</div>
+
+<section class="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+  <h2 class="text-sm font-semibold text-slate-900 mb-3">Utveckling över tid</h2>
+  <div class="h-72"><canvas id="trendChart"></canvas></div>
+</section>
+
+<!-- Tabell per grupp -->
+<section class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+  <div class="px-4 py-3 border-b border-slate-100">
+    <h2 class="font-semibold text-slate-900">Summering per grupp</h2>
+  </div>
+  <div class="overflow-x-auto">
+    <table class="min-w-full text-sm">
+      <thead class="bg-slate-50 text-left text-xs uppercase text-slate-500">
+        <tr>
+          <th class="px-4 py-3">Grupp</th>
+          <th class="px-4 py-3 text-right">{{ report.period_label }}</th>
+          <th class="px-4 py-3 text-right">{{ report.previous_label }}</th>
+          <th class="px-4 py-3 text-right">Skillnad</th>
+          <th class="px-4 py-3 text-right">Andel</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-slate-100">
+        {% for g in report.groups %}
+        <tr>
+          <td class="px-4 py-3 font-medium">{{ g.group_name }}</td>
+          <td class="px-4 py-3 text-right font-semibold">{{ g.current_amount|sek }}</td>
+          <td class="px-4 py-3 text-right text-slate-500">{{ g.previous_amount|sek }}</td>
+          <td class="px-4 py-3 text-right {% if g.delta_amount > 0 %}text-rose-700{% elif g.delta_amount < 0 %}text-emerald-700{% else %}text-slate-500{% endif %}">
+            {{ g.delta_amount|sek_signed }}
+            {% if g.delta_pct is not none %}<span class="text-xs">({{ '%+.1f'|format(g.delta_pct) }} %)</span>{% endif %}
+          </td>
+          <td class="px-4 py-3 text-right text-slate-600">{{ g.share_pct }} %</td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="5" class="px-4 py-6 text-center text-slate-500">Ingen utgiftsdata för vald period.</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<script>
+const chartData = {{ chart_data_json|safe }};
+
+if (window.Chart) {
+  new Chart(document.getElementById('groupChart'), {
+    type: 'bar',
+    data: {
+      labels: chartData.groups.labels,
+      datasets: [
+        { label: '{{ report.period_label }}', data: chartData.groups.current, backgroundColor: '#0f766e', borderRadius: 6 },
+        { label: '{{ report.previous_label }}', data: chartData.groups.previous, backgroundColor: '#cbd5e1', borderRadius: 6 }
+      ]
+    },
+    options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true } } }
+  });
+
+  new Chart(document.getElementById('cadenceChart'), {
+    type: 'doughnut',
+    data: {
+      labels: chartData.cadence.labels,
+      datasets: [{ data: chartData.cadence.values, backgroundColor: ['#0f766e', '#f59e0b'] }]
+    },
+    options: { responsive: true, maintainAspectRatio: false }
+  });
+
+  new Chart(document.getElementById('trendChart'), {
+    type: 'line',
+    data: {
+      labels: chartData.trend.labels,
+      datasets: [
+        { label: 'Inkomster', data: chartData.trend.income, borderColor: '#059669', backgroundColor: 'rgba(5,150,105,0.1)', tension: 0.25 },
+        { label: 'Utgifter', data: chartData.trend.expenses, borderColor: '#e11d48', backgroundColor: 'rgba(225,29,72,0.1)', tension: 0.25 },
+        { label: 'Stående', data: chartData.trend.fixed, borderColor: '#0f766e', borderDash: [5, 5], tension: 0.25 }
+      ]
+    },
+    options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true } } }
+  });
+}
+</script>
+{% endblock %}

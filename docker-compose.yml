@@ -1,0 +1,18 @@
+services:
+  app:
+    build: .
+    container_name: hushallsekonomi
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      USER_A_NAME: ${USER_A_NAME:-Användare A}
+      USER_B_NAME: ${USER_B_NAME:-Användare B}
+      DATABASE_URL: sqlite:////app/data/economy.db
+    volumes:
+      - ./data:/app/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3

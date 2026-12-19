@@ -1,0 +1,166 @@
+{% extends "base.html" %}
+{% block title %}Lån & Avbetalning – {{ settings.app_title }}{% endblock %}
+
+{% block content %}
+<div class="flex flex-wrap items-center justify-between gap-3">
+  <div>
+    <h1 class="text-xl font-bold text-slate-900">Lån & avbetalning</h1>
+    <p class="text-sm text-slate-500">Bostadslån, billån och räntefria privatlån på ett ställe.</p>
+  </div>
+  <a href="/loans{% if not show_inactive %}?show_inactive=true{% endif %}"
+     class="min-h-[44px] inline-flex items-center px-3.5 rounded-lg border border-slate-300 bg-white text-sm font-medium text-slate-700 hover:bg-slate-50">
+    {% if show_inactive %}Dölj avslutade{% else %}Visa avslutade{% endif %}
+  </a>
+</div>
+
+{% if error %}
+<div class="px-4 py-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-sm">
+  {{ error }}
+</div>
+{% endif %}
+
+<div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+  <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+    <p class="text-xs text-slate-500">Total kvarvarande skuld</p>
+    <p class="text-2xl font-bold text-slate-900 mt-1">{{ total_remaining|sek }}</p>
+  </div>
+  <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+    <p class="text-xs text-slate-500">Totalt amorterat</p>
+    <p class="text-2xl font-bold text-emerald-700 mt-1">{{ total_amortized|sek }}</p>
+  </div>
+  <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+    <p class="text-xs text-slate-500">Ursprunglig lånesumma</p>
+    <p class="text-2xl font-bold text-slate-600 mt-1">{{ total_initial|sek }}</p>
+  </div>
+</div>
+
+<!-- Skapa nytt lån -->
+<section class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 sm:p-5">
+  <h2 class="font-semibold text-slate-900 mb-3">Lägg till lån</h2>
+  <form method="post" action="/loans" class="grid grid-cols-1 sm:grid-cols-6 gap-3 items-end">
+    <div class="sm:col-span-2">
+      <label class="block text-xs font-medium text-slate-600 mb-1">Namn</label>
+      <input type="text" name="name" required placeholder="t.ex. Bostadslån / Privatlån föräldrar"
+             class="w-full min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm" />
+    </div>
+    <div>
+      <label class="block text-xs font-medium text-slate-600 mb-1">Långivare</label>
+      <input type="text" name="lender" required placeholder="t.ex. SBAB / Föräldrar"
+             class="w-full min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm" />
+    </div>
+    <div>
+      <label class="block text-xs font-medium text-slate-600 mb-1">Belopp (kr)</label>
+      <input type="text" inputmode="decimal" name="initial_amount" required placeholder="250000"
+             class="w-full min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm" />
+    </div>
+    <div>
+      <label class="block text-xs font-medium text-slate-600 mb-1">Ränta (%)</label>
+      <input type="text" inputmode="decimal" name="interest_rate" value="0.0" required
+             class="w-full min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm" />
+    </div>
+    <div>
+      <label class="block text-xs font-medium text-slate-600 mb-1">Startdatum</label>
+      <input type="date" name="start_date" value="{{ today }}" required
+             class="w-full min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm" />
+    </div>
+    <div class="sm:col-span-6">
+      <button type="submit"
+              class="min-h-[44px] px-5 rounded-xl bg-teal-700 text-white text-sm font-semibold hover:bg-teal-800">
+        Spara lån
+      </button>
+    </div>
+  </form>
+</section>
+
+<!-- Lånekort -->
+<div class="space-y-4">
+  {% for s in loan_summaries %}
+  <section class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 sm:p-5 space-y-4">
+    <div class="flex flex-wrap items-start justify-between gap-3">
+      <div>
+        <h3 class="text-lg font-bold text-slate-900">{{ s.loan.name }}</h3>
+        <p class="text-xs text-slate-500">
+          {{ s.loan.lender }} · Ränta: <strong>{{ s.loan.interest_rate }} %</strong> · Start: {{ s.loan.start_date }}
+        </p>
+      </div>
+      <div class="text-right">
+        <p class="text-xs text-slate-500">Kvarvarande skuld</p>
+        <p class="text-xl font-bold text-slate-900">{{ s.remaining_debt|sek }}</p>
+      </div>
+    </div>
+
+    <!-- Progressbar -->
+    <div>
+      <div class="flex justify-between text-xs text-slate-600 mb-1">
+        <span>Avbetalt: <strong>{{ s.total_amortized|sek }}</strong> av {{ s.loan.initial_amount|sek }}</span>
+        <span class="font-semibold text-teal-700">{{ s.paid_percentage }} %</span>
+      </div>
+      <div class="w-full h-3 rounded-full bg-slate-100 overflow-hidden">
+        <div class="h-full bg-teal-600 rounded-full transition-all" style="width: {{ s.paid_percentage }}%"></div>
+      </div>
+      <p class="text-xs text-slate-500 mt-1">Betald ränta totalt: {{ s.total_interest|sek }}</p>
+    </div>
+
+    <!-- Registrera betalning -->
+    <form method="post" action="/loans/{{ s.loan.id }}/payments"
+          class="bg-slate-50 rounded-xl p-3.5 border border-slate-200 space-y-3">
+      <p class="text-xs font-semibold text-slate-700">Logga avbetalning</p>
+      <div class="grid grid-cols-1 sm:grid-cols-5 gap-2">
+        <input type="date" name="date" value="{{ today }}" required
+               class="min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm" />
+        <input type="text" inputmode="decimal" name="amortization" placeholder="Amortering (kr)"
+               class="min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm" />
+        <input type="text" inputmode="decimal" name="interest" placeholder="Ränta (kr)" value="0"
+               class="min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm" />
+        <select name="account" class="min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm">
+          {% for key, label in account_labels.items() %}
+          <option value="{{ key }}">{{ label }}</option>
+          {% endfor %}
+        </select>
+        <input type="text" name="note" placeholder="Anteckning"
+               class="min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm" />
+      </div>
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <label class="inline-flex items-center gap-2 text-xs text-slate-700 min-h-[44px]">
+          <input type="checkbox" name="create_transactions" value="1" checked
+                 class="h-4 w-4 rounded border-slate-300 text-teal-700" />
+          Skapa även motsvarande utgiftstransaktion(er) i transaktioner
+        </label>
+        <button type="submit"
+                class="min-h-[44px] px-4 rounded-lg bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800">
+          Registrera betalning
+        </button>
+      </div>
+    </form>
+
+    {% if s.loan.payments %}
+    <details class="text-sm">
+      <summary class="cursor-pointer text-xs font-medium text-teal-700 hover:underline py-1">
+        Visa betalningshistorik ({{ s.payment_count }})
+      </summary>
+      <ul class="divide-y divide-slate-100 mt-2">
+        {% for p in s.loan.payments %}
+        <li class="py-2 flex items-center justify-between gap-2 text-xs">
+          <div>
+            <span class="font-medium">{{ p.date }}</span> ·
+            Amortering: <strong>{{ p.amortization|sek }}</strong> ·
+            Ränta: {{ p.interest|sek }} ·
+            {{ account_labels[p.account] }}
+            {% if p.note %} · {{ p.note }}{% endif %}
+          </div>
+          <form method="post" action="/loans/payments/{{ p.id }}/delete">
+            <button type="submit" class="min-h-[36px] px-2 text-rose-600 hover:underline">Ta bort</button>
+          </form>
+        </li>
+        {% endfor %}
+      </ul>
+    </details>
+    {% endif %}
+  </section>
+  {% else %}
+  <div class="bg-white rounded-xl border border-slate-200 p-8 text-center text-sm text-slate-500">
+    Inga lån registrerade ännu.
+  </div>
+  {% endfor %}
+</div>
+{% endblock %}

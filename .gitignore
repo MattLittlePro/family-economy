@@ -1,0 +1,18 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Environment & local data
+.env
+data/*.db
+data/*.db-wal
+data/*.db-shm
+
+# OS / Editor
+.DS_Store
+*:Zone.Identifier

@@ -1,0 +1,17 @@
+<div id="month-summary-strip" {% if oob_summary %}hx-swap-oob="outerHTML"{% endif %}
+     class="grid grid-cols-3 gap-3">
+  <div class="bg-white rounded-xl border border-slate-200 p-3 shadow-sm">
+    <p class="text-xs text-slate-500">Inkomster ({{ swedish_months[summary.month][:3] }})</p>
+    <p class="text-base sm:text-lg font-semibold text-emerald-700">{{ summary.total_income|sek }}</p>
+  </div>
+  <div class="bg-white rounded-xl border border-slate-200 p-3 shadow-sm">
+    <p class="text-xs text-slate-500">Utgifter ({{ swedish_months[summary.month][:3] }})</p>
+    <p class="text-base sm:text-lg font-semibold text-rose-700">{{ summary.total_expenses|sek }}</p>
+  </div>
+  <div class="bg-white rounded-xl border border-slate-200 p-3 shadow-sm">
+    <p class="text-xs text-slate-500">Netto</p>
+    <p class="text-base sm:text-lg font-semibold {% if summary.net_cashflow >= 0 %}text-teal-700{% else %}text-rose-700{% endif %}">
+      {{ summary.net_cashflow|sek_signed }}
+    </p>
+  </div>
+</div>

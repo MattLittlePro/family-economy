@@ -1,0 +1,159 @@
+{% extends "base.html" %}
+{% block title %}Kategorier – {{ settings.app_title }}{% endblock %}
+
+{% block content %}
+<div class="flex flex-wrap items-center justify-between gap-3">
+  <div>
+    <h1 class="text-xl font-bold text-slate-900">Kategorier & fält</h1>
+    <p class="text-sm text-slate-500">Skapa, redigera och arkivera inkomst- och utgiftskategorier.</p>
+  </div>
+  <a href="/categories{% if not show_archived %}?show_archived=true{% endif %}"
+     class="min-h-[44px] inline-flex items-center px-3.5 rounded-lg border border-slate-300 bg-white text-sm font-medium text-slate-700 hover:bg-slate-50">
+    {% if show_archived %}Dölj arkiverade{% else %}Visa arkiverade{% endif %}
+  </a>
+</div>
+
+{% if error %}
+<div class="px-4 py-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-sm">
+  {{ error }}
+</div>
+{% endif %}
+
+<section class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 sm:p-5">
+  <h2 class="font-semibold text-slate-900 mb-3">
+    {% if editing %}Redigera kategori: {{ editing.name }}{% else %}Ny kategori{% endif %}
+  </h2>
+
+  <form method="post" action="{% if editing %}/categories/{{ editing.id }}{% else %}/categories{% endif %}" class="space-y-3">
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      <div>
+        <label class="block text-xs font-medium text-slate-600 mb-1">Namn</label>
+        <input type="text" name="name" required value="{{ editing.name if editing else '' }}"
+               placeholder="t.ex. Försäkring bil"
+               class="w-full min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm" />
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-slate-600 mb-1">Typ</label>
+        <select name="type" required class="w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm">
+          <option value="expense" {% if not editing or editing.type == 'expense' %}selected{% endif %}>Utgift</option>
+          <option value="income" {% if editing and editing.type == 'income' %}selected{% endif %}>Inkomst</option>
+        </select>
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-slate-600 mb-1">Typ av kostnad</label>
+        <select name="cadence" required class="w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm">
+          <option value="variable" {% if not editing or editing.cadence == 'variable' %}selected{% endif %}>Tillfällig (variable)</option>
+          <option value="fixed" {% if editing and editing.cadence == 'fixed' %}selected{% endif %}>Stående (fixed)</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
+      <div>
+        <label class="block text-xs font-medium text-slate-600 mb-1">Grupp / Område</label>
+        <input type="text" name="group_name" list="group-suggestions"
+               value="{{ editing.group_name if editing else 'Övrigt' }}"
+               class="w-full min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm" />
+        <datalist id="group-suggestions">
+          {% for grp in existing_groups %}
+          <option value="{{ grp }}"></option>
+          {% endfor %}
+        </datalist>
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-slate-600 mb-1">Standardkonto</label>
+        <select name="default_account" required class="w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm">
+          {% for key, label in account_labels.items() %}
+          <option value="{{ key }}" {% if editing and editing.default_account == key %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-slate-600 mb-1">Standardfördelning</label>
+        <select name="default_split" required class="w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm">
+          {% for key, label in split_labels.items() %}
+          <option value="{{ key }}" {% if editing and editing.default_split == key %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-slate-600 mb-1">Standardbelopp (valfritt)</label>
+        <input type="text" inputmode="decimal" name="default_amount"
+               value="{{ editing.default_amount|dec_input if editing and editing.default_amount is not none else '' }}"
+               placeholder="t.ex. 850"
+               class="w-full min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm" />
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2 pt-1">
+      <button type="submit"
+              class="min-h-[44px] px-5 rounded-xl bg-teal-700 text-white text-sm font-semibold hover:bg-teal-800">
+        {% if editing %}Spara ändringar{% else %}Skapa kategori{% endif %}
+      </button>
+      {% if editing %}
+      <a href="/categories"
+         class="min-h-[44px] inline-flex items-center px-4 rounded-xl border border-slate-300 text-sm font-medium text-slate-700 hover:bg-slate-50">
+        Avbryt
+      </a>
+      {% endif %}
+    </div>
+  </form>
+</section>
+
+<section class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+  <div class="overflow-x-auto">
+    <table class="min-w-full text-sm">
+      <thead class="bg-slate-50 text-left text-xs uppercase text-slate-500">
+        <tr>
+          <th class="px-4 py-3">Kategori</th>
+          <th class="px-4 py-3">Typ / Kadens</th>
+          <th class="px-4 py-3">Grupp</th>
+          <th class="px-4 py-3">Standard</th>
+          <th class="px-4 py-3 text-right">Belopp</th>
+          <th class="px-4 py-3 text-right">Åtgärder</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-slate-100">
+        {% for cat in categories %}
+        <tr class="{% if not cat.is_active %}bg-slate-50 text-slate-400{% endif %}">
+          <td class="px-4 py-3 font-medium">
+            {{ cat.name }}
+            {% if not cat.is_active %}
+            <span class="ml-1 text-xs px-2 py-0.5 rounded-full bg-slate-200 text-slate-600">Arkiverad</span>
+            {% endif %}
+          </td>
+          <td class="px-4 py-3">
+            <span class="inline-block px-2 py-0.5 rounded-full text-xs {% if cat.type == 'income' %}bg-emerald-100 text-emerald-800{% else %}bg-rose-100 text-rose-800{% endif %}">
+              {{ 'Inkomst' if cat.type == 'income' else 'Utgift' }}
+            </span>
+            <span class="inline-block ml-1 px-2 py-0.5 rounded-full text-xs bg-slate-100 text-slate-700">
+              {{ 'Stående' if cat.cadence == 'fixed' else 'Tillfällig' }}
+            </span>
+          </td>
+          <td class="px-4 py-3">{{ cat.group_name }}</td>
+          <td class="px-4 py-3 text-xs text-slate-600">
+            {{ account_labels[cat.default_account] }} · {{ split_labels[cat.default_split] }}
+          </td>
+          <td class="px-4 py-3 text-right">
+            {% if cat.default_amount is not none %}{{ cat.default_amount|sek }}{% else %}–{% endif %}
+          </td>
+          <td class="px-4 py-3 text-right whitespace-nowrap">
+            <a href="/categories?edit_id={{ cat.id }}{% if show_archived %}&show_archived=true{% endif %}"
+               class="inline-flex items-center min-h-[40px] px-3 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-100">
+              Redigera
+            </a>
+            <form method="post" action="/categories/{{ cat.id }}/toggle-active" class="inline">
+              <input type="hidden" name="show_archived" value="{{ 'true' if show_archived else 'false' }}" />
+              <button type="submit"
+                      class="min-h-[40px] px-3 rounded-lg border border-slate-200 text-xs font-medium {% if cat.is_active %}text-amber-700 hover:bg-amber-50{% else %}text-teal-700 hover:bg-teal-50{% endif %}">
+                {% if cat.is_active %}Arkivera{% else %}Återställ{% endif %}
+              </button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

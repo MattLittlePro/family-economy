@@ -1,0 +1,10 @@
+fastapi
+uvicorn[standard]
+sqlalchemy>=2.0
+sqlmodel
+jinja2
+python-multipart
+pydantic-settings
+python-dotenv
+pytest
+httpx

@@ -1,0 +1,52 @@
+<li id="tx-row-{{ tx.id }}" class="p-4 bg-teal-50/60 border-y border-teal-200">
+  <form hx-post="/transactions/{{ tx.id }}"
+        hx-target="#tx-row-{{ tx.id }}"
+        hx-swap="outerHTML"
+        class="space-y-3">
+    <input type="hidden" name="source" value="{{ source|default('home') }}" />
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+      <input type="date" name="date" value="{{ tx.date }}" required
+             class="min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm" />
+      <select name="category_id" required
+              class="min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm">
+        {% for cat in categories %}
+        <option value="{{ cat.id }}" {% if cat.id == tx.category_id %}selected{% endif %}>
+          {{ cat.name }} ({{ cat.group_name }})
+        </option>
+        {% endfor %}
+      </select>
+      <input type="text" inputmode="decimal" name="amount" value="{{ tx.amount|dec_input }}" required
+             placeholder="Belopp"
+             class="min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm" />
+    </div>
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+      <select name="account" required
+              class="min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm">
+        {% for key, label in account_labels.items() %}
+        <option value="{{ key }}" {% if tx.account == key %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+      <select name="split_type" required
+              class="min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm">
+        {% for key, label in split_labels.items() %}
+        <option value="{{ key }}" {% if tx.split_type == key %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+      <input type="text" name="note" value="{{ tx.note or '' }}" placeholder="Anteckning"
+             class="min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm" />
+    </div>
+    <div class="flex items-center gap-2">
+      <button type="submit"
+              class="min-h-[44px] px-4 rounded-lg bg-teal-700 text-white text-sm font-medium hover:bg-teal-800">
+        Spara
+      </button>
+      <button type="button"
+              hx-get="/transactions/{{ tx.id }}/row?source={{ source|default('home') }}"
+              hx-target="#tx-row-{{ tx.id }}"
+              hx-swap="outerHTML"
+              class="min-h-[44px] px-4 rounded-lg border border-slate-300 bg-white text-sm font-medium text-slate-700 hover:bg-slate-50">
+        Avbryt
+      </button>
+    </div>
+  </form>
+</li>

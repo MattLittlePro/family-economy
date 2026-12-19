@@ -1,0 +1,275 @@
+from __future__ import annotations
+
+from datetime import date
+from typing import Optional
+
+from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
+from sqlalchemy import select
+from sqlalchemy.orm import Session, joinedload
+
+from app.database import get_db
+from app.models import Category, Transaction
+from app.services.reconciliation import calculate_monthly_reconciliation, parse_decimal
+from app.web import build_context, get_active_user, templates
+
+router = APIRouter()
+
+
+def _active_categories(db: Session) -> list[Category]:
+    return list(
+        db.scalars(
+            select(Category)
+            .where(Category.is_active.is_(True))
+            .order_by(Category.type.asc(), Category.group_name.asc(), Category.name.asc())
+        ).all()
+    )
+
+
+def _recent_transactions(db: Session, limit: int = 20) -> list[Transaction]:
+    return list(
+        db.scalars(
+            select(Transaction)
+            .options(joinedload(Transaction.category))
+            .order_by(Transaction.date.desc(), Transaction.id.desc())
+            .limit(limit)
+        ).all()
+    )
+
+
+def _current_month_summary(db: Session):
+    today = date.today()
+    return calculate_monthly_reconciliation(db, today.year, today.month)
+
+
+@router.get("/", response_class=HTMLResponse)
+def index(request: Request, db: Session = Depends(get_db)):
+    categories = _active_categories(db)
+    selected_cat = categories[0] if categories else None
+    active_user = get_active_user(request)
+    default_account = selected_cat.default_account if selected_cat else active_user
+    default_split = selected_cat.default_split if selected_cat else "50/50"
+    default_amount = selected_cat.default_amount if selected_cat else None
+
+    ctx = build_context(
+        request,
+        active_nav="home",
+        categories=categories,
+        selected_category=selected_cat,
+        default_account=default_account,
+        default_split=default_split,
+        default_amount=default_amount,
+        recent_transactions=_recent_transactions(db),
+        summary=_current_month_summary(db),
+    )
+    return templates.TemplateResponse(request, "index.html", ctx)
+
+
+@router.get("/transactions/category-defaults", response_class=HTMLResponse)
+def category_defaults(
+    request: Request,
+    category_id: int = Query(...),
+    db: Session = Depends(get_db),
+):
+    cat = db.get(Category, category_id)
+    active_user = get_active_user(request)
+    default_account = cat.default_account if cat else active_user
+    default_split = cat.default_split if cat else "50/50"
+    default_amount = cat.default_amount if cat else None
+
+    ctx = build_context(
+        request,
+        default_account=default_account,
+        default_split=default_split,
+        default_amount=default_amount,
+        selected_category=cat,
+    )
+    return templates.TemplateResponse(request, "partials/category_defaults.html", ctx)
+
+
+@router.post("/transactions", response_class=HTMLResponse)
+def create_transaction(
+    request: Request,
+    tx_date: str = Form(..., alias="date"),
+    amount: str = Form(...),
+    category_id: int = Form(...),
+    account: str = Form(...),
+    split_type: str = Form(...),
+    note: str = Form(""),
+    db: Session = Depends(get_db),
+):
+    is_htmx = request.headers.get("HX-Request") == "true"
+
+    cat = db.get(Category, category_id)
+    if cat is None:
+        raise HTTPException(status_code=400, detail="Ogiltig kategori.")
+    if account not in ("shared", "user_a", "user_b"):
+        raise HTTPException(status_code=400, detail="Ogiltigt konto.")
+    if split_type not in ("50/50", "100_a", "100_b"):
+        raise HTTPException(status_code=400, detail="Ogiltig fördelning.")
+
+    try:
+        parsed_amount = parse_decimal(amount)
+    except ValueError as exc:
+        if is_htmx:
+            ctx = build_context(
+                request,
+                recent_transactions=_recent_transactions(db),
+                summary=_current_month_summary(db),
+                error_message=str(exc),
+                oob_summary=True,
+            )
+            return templates.TemplateResponse(
+                request, "partials/recent_transactions.html", ctx, status_code=400
+            )
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    tx = Transaction(
+        date=tx_date.strip(),
+        amount=parsed_amount,
+        category_id=cat.id,
+        account=account,
+        split_type=split_type,
+        note=note.strip() or None,
+        is_generated=False,
+    )
+    db.add(tx)
+    db.commit()
+
+    if is_htmx:
+        ctx = build_context(
+            request,
+            recent_transactions=_recent_transactions(db),
+            summary=_current_month_summary(db),
+            flash_message=f"Sparade {cat.name} ({parsed_amount} kr).",
+            oob_summary=True,
+        )
+        return templates.TemplateResponse(request, "partials/recent_transactions.html", ctx)
+
+    return RedirectResponse(url="/", status_code=303)
+
+
+@router.get("/transactions/{tx_id}/edit", response_class=HTMLResponse)
+def edit_transaction_form(
+    request: Request,
+    tx_id: int,
+    source: str = Query("home"),
+    db: Session = Depends(get_db),
+):
+    tx = db.scalar(
+        select(Transaction)
+        .options(joinedload(Transaction.category))
+        .where(Transaction.id == tx_id)
+    )
+    if tx is None:
+        raise HTTPException(status_code=404, detail="Transaktionen hittades inte.")
+
+    categories = list(
+        db.scalars(
+            select(Category)
+            .where((Category.is_active.is_(True)) | (Category.id == tx.category_id))
+            .order_by(Category.type.asc(), Category.group_name.asc(), Category.name.asc())
+        ).all()
+    )
+    ctx = build_context(request, tx=tx, categories=categories, source=source)
+    return templates.TemplateResponse(request, "partials/transaction_edit_row.html", ctx)
+
+
+@router.get("/transactions/{tx_id}/row", response_class=HTMLResponse)
+def get_transaction_row(
+    request: Request,
+    tx_id: int,
+    source: str = Query("home"),
+    db: Session = Depends(get_db),
+):
+    tx = db.scalar(
+        select(Transaction)
+        .options(joinedload(Transaction.category))
+        .where(Transaction.id == tx_id)
+    )
+    if tx is None:
+        raise HTTPException(status_code=404, detail="Transaktionen hittades inte.")
+    ctx = build_context(request, tx=tx, source=source)
+    return templates.TemplateResponse(request, "partials/transaction_row.html", ctx)
+
+
+@router.post("/transactions/{tx_id}", response_class=HTMLResponse)
+def update_transaction(
+    request: Request,
+    tx_id: int,
+    tx_date: str = Form(..., alias="date"),
+    amount: str = Form(...),
+    category_id: int = Form(...),
+    account: str = Form(...),
+    split_type: str = Form(...),
+    note: str = Form(""),
+    source: str = Form("home"),
+    redirect_to: Optional[str] = Form(None),
+    db: Session = Depends(get_db),
+):
+    tx = db.get(Transaction, tx_id)
+    if tx is None:
+        raise HTTPException(status_code=404, detail="Transaktionen hittades inte.")
+
+    parsed_amount = parse_decimal(amount)
+    tx.date = tx_date.strip()
+    tx.amount = parsed_amount
+    tx.category_id = category_id
+    tx.account = account
+    tx.split_type = split_type
+    tx.note = note.strip() or None
+    db.commit()
+
+    tx_loaded = db.scalar(
+        select(Transaction)
+        .options(joinedload(Transaction.category))
+        .where(Transaction.id == tx_id)
+    )
+
+    if request.headers.get("HX-Request") == "true":
+        if source == "month":
+            response = HTMLResponse("")
+            response.headers["HX-Refresh"] = "true"
+            return response
+        ctx = build_context(
+            request,
+            tx=tx_loaded,
+            source=source,
+            summary=_current_month_summary(db),
+            oob_summary=True,
+        )
+        return templates.TemplateResponse(request, "partials/transaction_row.html", ctx)
+
+    return RedirectResponse(url=redirect_to or "/", status_code=303)
+
+
+@router.delete("/transactions/{tx_id}", response_class=HTMLResponse)
+@router.post("/transactions/{tx_id}/delete", response_class=HTMLResponse)
+def delete_transaction(
+    request: Request,
+    tx_id: int,
+    source: str = Query("home"),
+    redirect_to: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+):
+    tx = db.get(Transaction, tx_id)
+    if tx is None:
+        raise HTTPException(status_code=404, detail="Transaktionen hittades inte.")
+    db.delete(tx)
+    db.commit()
+
+    if request.headers.get("HX-Request") == "true":
+        if source == "month":
+            response = HTMLResponse("")
+            response.headers["HX-Refresh"] = "true"
+            return response
+        ctx = build_context(
+            request,
+            recent_transactions=_recent_transactions(db),
+            summary=_current_month_summary(db),
+            flash_message="Transaktionen raderades.",
+            oob_summary=True,
+        )
+        return templates.TemplateResponse(request, "partials/recent_transactions.html", ctx)
+
+    return RedirectResponse(url=redirect_to or "/", status_code=303)

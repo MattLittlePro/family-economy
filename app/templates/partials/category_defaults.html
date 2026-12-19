@@ -1,0 +1,25 @@
+<div id="category-defaults-fields" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+  <div>
+    <label for="account" class="block text-xs font-medium text-slate-600 mb-1">Betalande konto</label>
+    <select id="account" name="account" required
+            class="w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm focus:border-teal-600 focus:outline-none">
+      {% for key, label in account_labels.items() %}
+      <option value="{{ key }}" {% if default_account == key %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div>
+    <label for="split_type" class="block text-xs font-medium text-slate-600 mb-1">Fördelning</label>
+    <select id="split_type" name="split_type" required
+            class="w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm focus:border-teal-600 focus:outline-none">
+      {% for key, label in split_labels.items() %}
+      <option value="{{ key }}" {% if default_split == key %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  {% if default_amount is not none %}
+  <div class="sm:col-span-2 text-xs text-slate-500">
+    Standardbelopp för {{ selected_category.name }}: <strong>{{ default_amount|sek }}</strong>
+  </div>
+  {% endif %}
+</div>

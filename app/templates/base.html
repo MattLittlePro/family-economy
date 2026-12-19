@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="sv" class="h-full bg-slate-50">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f766e" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <title>{% block title %}{{ settings.app_title }}{% endblock %}</title>
+  <link rel="manifest" href="/static/manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="/static/icons/icon.svg" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/htmx.org@2.0.4"></script>
+  {% block head_extra %}{% endblock %}
+</head>
+<body class="min-h-full text-slate-900 pb-20 md:pb-8">
+  <header class="sticky top-0 z-30 bg-teal-700 text-white shadow-sm">
+    <div class="max-w-5xl mx-auto px-4 py-2.5 flex items-center justify-between gap-3">
+      <a href="/" class="flex items-center gap-2 font-semibold text-lg tracking-tight">
+        <span class="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-white/15 text-base">kr</span>
+        <span>{{ settings.app_title }}</span>
+      </a>
+
+      <nav class="hidden md:flex items-center gap-1 text-sm font-medium">
+        <a href="/" class="px-3 py-2 rounded-lg transition {% if active_nav == 'home' %}bg-white/20{% else %}hover:bg-white/10{% endif %}">Registrera</a>
+        <a href="/month/{{ current_year }}/{{ current_month }}" class="px-3 py-2 rounded-lg transition {% if active_nav == 'month' %}bg-white/20{% else %}hover:bg-white/10{% endif %}">Månad</a>
+        <a href="/categories" class="px-3 py-2 rounded-lg transition {% if active_nav == 'categories' %}bg-white/20{% else %}hover:bg-white/10{% endif %}">Kategorier</a>
+        <a href="/formulas" class="px-3 py-2 rounded-lg transition {% if active_nav == 'formulas' %}bg-white/20{% else %}hover:bg-white/10{% endif %}">Formler</a>
+        <a href="/loans" class="px-3 py-2 rounded-lg transition {% if active_nav == 'loans' %}bg-white/20{% else %}hover:bg-white/10{% endif %}">Lån</a>
+        <a href="/insights" class="px-3 py-2 rounded-lg transition {% if active_nav == 'insights' %}bg-white/20{% else %}hover:bg-white/10{% endif %}">Insikter</a>
+      </nav>
+
+      <form method="post" action="/set-user" class="flex items-center gap-1 bg-white/10 rounded-lg p-1">
+        <input type="hidden" name="next_url" value="{{ request.url.path }}{% if request.url.query %}?{{ request.url.query }}{% endif %}" />
+        <button type="submit" name="user" value="user_a"
+          class="min-h-[36px] px-2.5 rounded-md text-xs font-medium transition {% if active_user == 'user_a' %}bg-white text-teal-800 shadow-sm{% else %}text-white/90 hover:bg-white/10{% endif %}">
+          {{ settings.user_a_name }}
+        </button>
+        <button type="submit" name="user" value="user_b"
+          class="min-h-[36px] px-2.5 rounded-md text-xs font-medium transition {% if active_user == 'user_b' %}bg-white text-teal-800 shadow-sm{% else %}text-white/90 hover:bg-white/10{% endif %}">
+          {{ settings.user_b_name }}
+        </button>
+      </form>
+    </div>
+  </header>
+
+  <main class="max-w-5xl mx-auto px-4 py-5 space-y-5">
+    {% block content %}{% endblock %}
+  </main>
+
+  <!-- Mobil bottom-nav med >= 44px tryckytor -->
+  <nav class="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-slate-200 shadow-lg">
+    <div class="grid grid-cols-6 text-[11px] font-medium">
+      <a href="/" class="flex flex-col items-center justify-center min-h-[52px] {% if active_nav == 'home' %}text-teal-700 font-semibold{% else %}text-slate-500{% endif %}">
+        <span>+ Ny</span>
+      </a>
+      <a href="/month/{{ current_year }}/{{ current_month }}" class="flex flex-col items-center justify-center min-h-[52px] {% if active_nav == 'month' %}text-teal-700 font-semibold{% else %}text-slate-500{% endif %}">
+        <span>Månad</span>
+      </a>
+      <a href="/categories" class="flex flex-col items-center justify-center min-h-[52px] {% if active_nav == 'categories' %}text-teal-700 font-semibold{% else %}text-slate-500{% endif %}">
+        <span>Kateg.</span>
+      </a>
+      <a href="/formulas" class="flex flex-col items-center justify-center min-h-[52px] {% if active_nav == 'formulas' %}text-teal-700 font-semibold{% else %}text-slate-500{% endif %}">
+        <span>Formler</span>
+      </a>
+      <a href="/loans" class="flex flex-col items-center justify-center min-h-[52px] {% if active_nav == 'loans' %}text-teal-700 font-semibold{% else %}text-slate-500{% endif %}">
+        <span>Lån</span>
+      </a>
+      <a href="/insights" class="flex flex-col items-center justify-center min-h-[52px] {% if active_nav == 'insights' %}text-teal-700 font-semibold{% else %}text-slate-500{% endif %}">
+        <span>Insikter</span>
+      </a>
+    </div>
+  </nav>
+</body>
+</html>

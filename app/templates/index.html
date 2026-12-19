@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}Snabbregistrering – {{ settings.app_title }}{% endblock %}
+
+{% block content %}
+{% include "partials/summary_strip.html" %}
+
+<section class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 sm:p-5">
+  <div class="flex items-center justify-between mb-4">
+    <h1 class="text-lg font-semibold text-slate-900">Ny transaktion</h1>
+    <span class="text-xs text-slate-500">Aktiv: <strong>{{ user_labels[active_user] }}</strong></span>
+  </div>
+
+  <form hx-post="/transactions"
+        hx-target="#recent-transactions"
+        hx-swap="outerHTML"
+        hx-on::after-request="if(event.detail.successful){ this.querySelector('input[name=amount]').value=''; this.querySelector('input[name=note]').value=''; this.querySelector('input[name=amount]').focus(); }"
+        class="space-y-4">
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      <div>
+        <label for="category_id" class="block text-xs font-medium text-slate-600 mb-1">Kategori</label>
+        <select id="category_id" name="category_id" required
+                hx-get="/transactions/category-defaults"
+                hx-trigger="change"
+                hx-target="#category-defaults-fields"
+                hx-swap="outerHTML"
+                class="w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm focus:border-teal-600 focus:outline-none">
+          {% for cat in categories %}
+          <option value="{{ cat.id }}" {% if selected_category and cat.id == selected_category.id %}selected{% endif %}>
+            {% if cat.type == 'income' %}[+] {% endif %}{{ cat.name }} ({{ cat.group_name }})
+          </option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div>
+        <label for="amount" class="block text-xs font-medium text-slate-600 mb-1">Belopp (kr)</label>
+        <input id="amount" name="amount" type="text" inputmode="decimal" required autocomplete="off"
+               placeholder="t.ex. 450,50"
+               class="w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-base font-medium focus:border-teal-600 focus:outline-none" />
+      </div>
+
+      <div>
+        <label for="date" class="block text-xs font-medium text-slate-600 mb-1">Datum</label>
+        <input id="date" name="date" type="date" value="{{ today }}" required
+               class="w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm focus:border-teal-600 focus:outline-none" />
+      </div>
+    </div>
+
+    {% include "partials/category_defaults.html" %}
+
+    <div>
+      <label for="note" class="block text-xs font-medium text-slate-600 mb-1">Anteckning (valfritt)</label>
+      <input id="note" name="note" type="text" placeholder="t.ex. ICA Maxi, Tankning..."
+             class="w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm focus:border-teal-600 focus:outline-none" />
+    </div>
+
+    <button type="submit"
+            class="w-full sm:w-auto min-h-[48px] px-6 rounded-xl bg-teal-700 text-white font-semibold text-sm shadow-sm hover:bg-teal-800 active:scale-[0.99] transition">
+      Spara transaktion
+    </button>
+  </form>
+</section>
+
+{% include "partials/recent_transactions.html" %}
+{% endblock %}

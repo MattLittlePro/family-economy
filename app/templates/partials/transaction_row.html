@@ -1,0 +1,41 @@
+<li id="tx-row-{{ tx.id }}" class="py-3 px-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 hover:bg-slate-50">
+  <div class="min-w-0">
+    <div class="flex flex-wrap items-center gap-2">
+      <span class="font-medium text-slate-900">{{ tx.category.name }}</span>
+      <span class="text-xs px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">{{ tx.category.group_name }}</span>
+      {% if tx.is_generated %}
+      <span class="text-xs px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">Stående</span>
+      {% endif %}
+    </div>
+    <p class="text-xs text-slate-500 mt-0.5">
+      {{ tx.date }} · {{ account_labels[tx.account] }} · {{ split_labels[tx.split_type] }}
+      {% if tx.note %} · <span class="text-slate-700">{{ tx.note }}</span>{% endif %}
+    </p>
+  </div>
+
+  <div class="flex items-center justify-between sm:justify-end gap-3 shrink-0">
+    <span class="font-semibold text-sm sm:text-base {% if tx.category.type == 'income' %}text-emerald-700{% else %}text-slate-900{% endif %}">
+      {% if tx.category.type == 'income' %}+{% else %}−{% endif %}{{ tx.amount|sek }}
+    </span>
+    <div class="flex items-center gap-1.5">
+      <button type="button"
+              hx-get="/transactions/{{ tx.id }}/edit?source={{ source|default('home') }}"
+              hx-target="#tx-row-{{ tx.id }}"
+              hx-swap="outerHTML"
+              class="min-h-[44px] min-w-[44px] px-2.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-100">
+        Ändra
+      </button>
+      <button type="button"
+              hx-delete="/transactions/{{ tx.id }}?source={{ source|default('home') }}"
+              hx-target="{% if source|default('home') == 'month' %}#tx-row-{{ tx.id }}{% else %}#recent-transactions{% endif %}"
+              hx-swap="outerHTML"
+              hx-confirm="Radera denna transaktion?"
+              class="min-h-[44px] min-w-[44px] px-2.5 rounded-lg border border-rose-200 text-xs font-medium text-rose-700 hover:bg-rose-50">
+        Ta bort
+      </button>
+    </div>
+  </div>
+</li>
+{% if oob_summary and summary is defined %}
+{% include "partials/summary_strip.html" %}
+{% endif %}

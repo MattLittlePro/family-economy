@@ -1,0 +1,62 @@
+from __future__ import annotations
+
+import json
+from datetime import date
+from typing import Optional
+
+from fastapi import APIRouter, Depends, Query, Request
+from fastapi.responses import HTMLResponse
+from sqlalchemy.orm import Session
+
+from app.database import get_db
+from app.services.insights import calculate_insights
+from app.web import build_context, templates
+
+router = APIRouter(prefix="/insights")
+
+
+@router.get("", response_class=HTMLResponse)
+def insights_view(
+    request: Request,
+    period: str = Query("month"),
+    year: Optional[int] = Query(None),
+    month: Optional[int] = Query(None),
+    quarter: Optional[int] = Query(None),
+    db: Session = Depends(get_db),
+):
+    today = date.today()
+    p_type = period if period in ("month", "quarter", "year") else "month"
+    y = year or today.year
+    m = month if (month and 1 <= month <= 12) else today.month
+    q = quarter if (quarter and 1 <= quarter <= 4) else ((today.month - 1) // 3 + 1)
+
+    report = calculate_insights(db, period_type=p_type, year=y, month=m, quarter=q)
+
+    chart_data = {
+        "groups": {
+            "labels": [g.group_name for g in report.groups],
+            "current": [float(g.current_amount) for g in report.groups],
+            "previous": [float(g.previous_amount) for g in report.groups],
+        },
+        "cadence": {
+            "labels": ["Stående kostnader", "Tillfälliga kostnader"],
+            "values": [float(report.fixed_expenses), float(report.variable_expenses)],
+        },
+        "trend": {
+            "labels": [t.label for t in report.trend],
+            "income": [float(t.income) for t in report.trend],
+            "expenses": [float(t.expenses) for t in report.trend],
+            "fixed": [float(t.fixed_expenses) for t in report.trend],
+            "variable": [float(t.variable_expenses) for t in report.trend],
+        },
+    }
+
+    years = list(range(today.year - 3, today.year + 2))
+    ctx = build_context(
+        request,
+        active_nav="insights",
+        report=report,
+        years=years,
+        chart_data_json=json.dumps(chart_data, ensure_ascii=False),
+    )
+    return templates.TemplateResponse(request, "insights.html", ctx)
