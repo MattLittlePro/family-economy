@@ -4,7 +4,7 @@ services:
     container_name: hushallsekonomi
     restart: unless-stopped
     ports:
-      - "127.0.0.1:8000:8000"
+      - "127.0.0.1:8001:8000"
     environment:
       USER_A_NAME: ${USER_A_NAME:-Användare A}
       USER_B_NAME: ${USER_B_NAME:-Användare B}
