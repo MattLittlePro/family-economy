@@ -1,14 +1,15 @@
 from __future__ import annotations
 
 from collections.abc import Generator
+from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
-from sqlalchemy import Engine, create_engine, event, select
+from sqlalchemy import Engine, create_engine, event, inspect, select, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.config import get_settings
-from app.models import Base, Category, FormulaField, FormulaTerm
+from app.models import Base, BudgetEnvelope, Category
 
 
 def _ensure_sqlite_dir(database_url: str) -> None:
@@ -71,7 +72,16 @@ DEFAULT_CATEGORIES: list[dict] = [
     {
         "name": "El",
         "type": "expense",
-        "cadence": "fixed",
+        "cadence": "variable",
+        "group_name": "Drift",
+        "default_account": "shared",
+        "default_split": "50/50",
+        "default_amount": None,
+    },
+    {
+        "name": "Vatten & Renhållning",
+        "type": "expense",
+        "cadence": "variable",
         "group_name": "Drift",
         "default_account": "shared",
         "default_split": "50/50",
@@ -81,7 +91,7 @@ DEFAULT_CATEGORIES: list[dict] = [
         "name": "Bredband & TV",
         "type": "expense",
         "cadence": "fixed",
-        "group_name": "Drift",
+        "group_name": "Boende",
         "default_account": "shared",
         "default_split": "50/50",
         "default_amount": None,
@@ -90,7 +100,7 @@ DEFAULT_CATEGORIES: list[dict] = [
         "name": "Hemförsäkring",
         "type": "expense",
         "cadence": "fixed",
-        "group_name": "Drift",
+        "group_name": "Boende",
         "default_account": "shared",
         "default_split": "50/50",
         "default_amount": None,
@@ -114,8 +124,17 @@ DEFAULT_CATEGORIES: list[dict] = [
         "default_amount": None,
     },
     {
+        "name": "Buffert",
+        "type": "allocation",
+        "cadence": "fixed",
+        "group_name": "Sparande",
+        "default_account": "shared",
+        "default_split": "50/50",
+        "default_amount": None,
+    },
+    {
         "name": "Gemensamt sparande",
-        "type": "expense",
+        "type": "allocation",
         "cadence": "fixed",
         "group_name": "Sparande",
         "default_account": "shared",
@@ -124,7 +143,7 @@ DEFAULT_CATEGORIES: list[dict] = [
     },
     {
         "name": "Amortering",
-        "type": "expense",
+        "type": "amortization",
         "cadence": "fixed",
         "group_name": "Boende",
         "default_account": "shared",
@@ -149,45 +168,129 @@ DEFAULT_CATEGORIES: list[dict] = [
         "default_split": "50/50",
         "default_amount": None,
     },
+    {
+        "name": "Gemensamt ur fickpengar",
+        "type": "expense",
+        "cadence": "variable",
+        "group_name": "Fickpengar",
+        "default_account": "user_a",
+        "default_split": "pocket_50/50",
+        "default_amount": None,
+    },
+    {
+        "name": "Jobbutlägg (ersätts)",
+        "type": "expense",
+        "cadence": "variable",
+        "group_name": "Utlägg",
+        "default_account": "user_a",
+        "default_split": "reimbursable",
+        "default_amount": None,
+    },
 ]
+
+
+def _migrate_sqlite_schema(eng: Engine) -> None:
+    """Uppgraderar befintlig SQLite-databas idempotent utan att tappa data."""
+    insp = inspect(eng)
+    table_names = set(insp.get_table_names())
+
+    if "transactions" in table_names:
+        existing_cols = {c["name"] for c in insp.get_columns("transactions")}
+        with eng.begin() as conn:
+            if "payment_method" not in existing_cols:
+                conn.execute(text("ALTER TABLE transactions ADD COLUMN payment_method VARCHAR(24)"))
+            if "is_reimbursed" not in existing_cols:
+                conn.execute(
+                    text("ALTER TABLE transactions ADD COLUMN is_reimbursed BOOLEAN NOT NULL DEFAULT 0")
+                )
+
+    if "loans" in table_names:
+        loan_cols = {c["name"] for c in insp.get_columns("loans")}
+        with eng.begin() as conn:
+            if "monthly_amortization" not in loan_cols:
+                conn.execute(text("ALTER TABLE loans ADD COLUMN monthly_amortization NUMERIC(12, 2)"))
+            if "opening_amortized" not in loan_cols:
+                conn.execute(
+                    text("ALTER TABLE loans ADD COLUMN opening_amortized NUMERIC(12, 2) NOT NULL DEFAULT 0")
+                )
+            if "linked_category_id" not in loan_cols:
+                conn.execute(
+                    text(
+                        "ALTER TABLE loans ADD COLUMN linked_category_id INTEGER REFERENCES categories(id) ON DELETE SET NULL"
+                    )
+                )
+
+    if "categories" in table_names:
+        with eng.connect() as conn:
+            create_sql = conn.execute(
+                text("SELECT sql FROM sqlite_master WHERE type='table' AND name='categories'")
+            ).scalar()
+        if create_sql and "'amortization'" not in create_sql:
+            # Återskapa categories med uppdaterad CHECK-constraint utan att tappa rader
+            raw_conn = eng.raw_connection()
+            try:
+                cur = raw_conn.cursor()
+                cur.execute("PRAGMA foreign_keys = OFF;")
+                cur.execute("BEGIN;")
+                cur.execute(
+                    """
+                    CREATE TABLE categories_new (
+                        id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+                        name VARCHAR(120) NOT NULL UNIQUE,
+                        type VARCHAR(16) NOT NULL,
+                        cadence VARCHAR(16) NOT NULL,
+                        group_name VARCHAR(80) NOT NULL,
+                        default_account VARCHAR(16) NOT NULL,
+                        default_split VARCHAR(16) NOT NULL,
+                        default_amount NUMERIC(12, 2),
+                        is_active BOOLEAN NOT NULL,
+                        created_at VARCHAR(32) NOT NULL,
+                        CONSTRAINT ck_categories_type CHECK (type IN ('income', 'expense', 'allocation', 'amortization')),
+                        CONSTRAINT ck_categories_cadence CHECK (cadence IN ('fixed', 'variable')),
+                        CONSTRAINT ck_categories_default_account CHECK (default_account IN ('shared', 'user_a', 'user_b')),
+                        CONSTRAINT ck_categories_default_split CHECK (default_split IN ('50/50', 'pocket_50/50', '100_a', '100_b', 'reimbursable'))
+                    )
+                    """
+                )
+                cur.execute(
+                    """
+                    INSERT INTO categories_new
+                        (id, name, type, cadence, group_name, default_account, default_split, default_amount, is_active, created_at)
+                    SELECT id, name, type, cadence, group_name, default_account, default_split, default_amount, is_active, created_at
+                    FROM categories
+                    """
+                )
+                cur.execute("DROP TABLE categories;")
+                cur.execute("ALTER TABLE categories_new RENAME TO categories;")
+                cur.execute("COMMIT;")
+                cur.execute("PRAGMA foreign_keys = ON;")
+                cur.close()
+            except Exception:
+                raw_conn.rollback()
+                raise
+            finally:
+                raw_conn.close()
 
 
 def seed_defaults(session: Session) -> None:
     existing = session.scalar(select(Category.id).limit(1))
-    if existing is not None:
-        return
+    if existing is None:
+        for cat_data in DEFAULT_CATEGORIES:
+            session.add(Category(**cat_data))
 
-    for cat_data in DEFAULT_CATEGORIES:
-        session.add(Category(**cat_data))
-
-    existing_formula = session.scalar(select(FormulaField.id).limit(1))
-    if existing_formula is None:
-        netto = FormulaField(
-            name="Netto efter drift",
-            description="Totala inkomster minus gruppen Drift",
-            divisor=Decimal("1.0000"),
-            show_on_month=True,
-            sort_order=1,
-        )
-        session.add(netto)
-        session.flush()
-        session.add_all(
-            [
-                FormulaTerm(
-                    formula_field_id=netto.id,
-                    operator="+",
-                    source_type="filter",
-                    filter_type="income",
-                    sort_order=1,
-                ),
-                FormulaTerm(
-                    formula_field_id=netto.id,
-                    operator="-",
-                    source_type="group",
-                    target_group_name="Drift",
-                    sort_order=2,
-                ),
-            ]
+    existing_env = session.scalar(select(BudgetEnvelope.id).limit(1))
+    if existing_env is None:
+        today = date.today()
+        session.add(
+            BudgetEnvelope(
+                name="Driftskostnadskonto",
+                group_name="Drift",
+                monthly_budget=Decimal("4000.00"),
+                opening_balance=Decimal("0.00"),
+                opening_date=f"{today.year:04d}-01-01",
+                direct_debit=False,
+                is_active=True,
+            )
         )
 
     session.commit()
@@ -196,6 +299,7 @@ def seed_defaults(session: Session) -> None:
 def init_db(target_engine: Engine | None = None, *, seed: bool = True) -> None:
     eng = target_engine or engine
     Base.metadata.create_all(bind=eng)
+    _migrate_sqlite_schema(eng)
     if seed:
         with Session(eng) as session:
             seed_defaults(session)

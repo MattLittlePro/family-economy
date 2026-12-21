@@ -9,7 +9,10 @@
 <div class="flex flex-wrap items-center justify-between gap-3">
   <div>
     <h1 class="text-xl font-bold text-slate-900">Insikter – {{ report.period_label }}</h1>
-    <p class="text-xs text-slate-500">Jämfört med {{ report.previous_label }} ({{ report.prev_start_date }} – {{ report.prev_end_date }})</p>
+    <p class="text-xs text-slate-500">
+      Jämfört med {{ report.previous_label }} ({{ report.prev_start_date }} – {{ report.prev_end_date }}).
+      Skiljer tydligt på rena utgifter (&quot;pengar i sjön&quot; inkl. ränta) och förmögenhetsbygge (sparande + amortering).
+    </p>
   </div>
 
   <form method="get" action="/insights" class="flex flex-wrap items-center gap-2">
@@ -45,8 +48,8 @@
   </form>
 </div>
 
-<!-- KPI-kort med periodjämförelse -->
-<div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
+<!-- Holistiska KPI-kort: Inkomster + Tre pelare + Förmögenhetsbygge -->
+<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
   <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
     <p class="text-xs text-slate-500">Inkomster</p>
     <p class="text-xl font-bold text-emerald-700 mt-1">{{ report.total_income|sek }}</p>
@@ -55,50 +58,120 @@
       {% if report.income_delta_pct is not none %}({{ '%+.1f'|format(report.income_delta_pct) }} %){% endif %}
     </p>
   </div>
-  <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
-    <p class="text-xs text-slate-500">Utgifter</p>
+  <div class="bg-rose-50/70 rounded-xl border border-rose-200 p-4 shadow-sm">
+    <p class="text-xs font-medium text-rose-800">Rena utgifter (&quot;Pengar i sjön&quot;)</p>
     <p class="text-xl font-bold text-rose-700 mt-1">{{ report.total_expenses|sek }}</p>
-    <p class="text-xs text-slate-500 mt-1">
-      Föreg.: {{ report.prev_expenses|sek }}
-      {% if report.expenses_delta_pct is not none %}({{ '%+.1f'|format(report.expenses_delta_pct) }} %){% endif %}
+    <p class="text-xs text-rose-800/80 mt-1">
+      {{ report.consumption_share_pct }} % av utflöde · Föreg.: {{ report.prev_expenses|sek }}
     </p>
   </div>
-  <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
-    <p class="text-xs text-slate-500">Nettoresultat</p>
-    <p class="text-xl font-bold {% if report.net_result >= 0 %}text-teal-700{% else %}text-rose-700{% endif %} mt-1">
-      {{ report.net_result|sek_signed }}
+  <div class="bg-indigo-50/70 rounded-xl border border-indigo-200 p-4 shadow-sm">
+    <p class="text-xs font-medium text-indigo-800">Avsättningar / Sparande</p>
+    <p class="text-xl font-bold text-indigo-700 mt-1">{{ report.total_allocations|sek }}</p>
+    <p class="text-xs text-indigo-800/80 mt-1">
+      Föreg.: {{ report.prev_allocations|sek }}
+      {% if report.allocations_delta_pct is not none %}({{ '%+.1f'|format(report.allocations_delta_pct) }} %){% endif %}
     </p>
-    <p class="text-xs text-slate-500 mt-1">Föreg.: {{ report.prev_net_result|sek_signed }}</p>
   </div>
-  <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
-    <p class="text-xs text-slate-500">Stående / Tillfälliga</p>
-    <p class="text-xl font-bold text-slate-900 mt-1">{{ report.fixed_share_pct }} % / {{ report.variable_share_pct }} %</p>
-    <p class="text-xs text-slate-500 mt-1">{{ report.fixed_expenses|sek }} / {{ report.variable_expenses|sek }}</p>
+  <div class="bg-cyan-50/70 rounded-xl border border-cyan-200 p-4 shadow-sm">
+    <p class="text-xs font-medium text-cyan-800">Avbetalningar / Amortering</p>
+    <p class="text-xl font-bold text-cyan-800 mt-1">{{ report.total_amortizations|sek }}</p>
+    <p class="text-xs text-cyan-800/80 mt-1">
+      Föreg.: {{ report.prev_amortizations|sek }}
+      {% if report.amortizations_delta_pct is not none %}({{ '%+.1f'|format(report.amortizations_delta_pct) }} %){% endif %}
+    </p>
+  </div>
+  <div class="bg-teal-50 rounded-xl border border-teal-200 p-4 shadow-sm">
+    <p class="text-xs font-semibold text-teal-800">Förmögenhetsbygge totalt</p>
+    <p class="text-xl font-bold text-teal-900 mt-1">{{ report.wealth_building_total|sek }}</p>
+    <p class="text-xs text-teal-800/90 mt-1">
+      {{ report.wealth_share_pct }} % av utflöde
+      {% if report.wealth_of_income_pct is not none %} · {{ report.wealth_of_income_pct }} % av inkomst{% endif %}
+    </p>
   </div>
 </div>
 
+<!-- Aktuellt förmögenhetsläge (Sparkonton + Skulder över tid) -->
+{% if savings_summaries or loan_summaries %}
+<section class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 sm:p-5 space-y-3">
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <div>
+      <h2 class="text-base font-semibold text-slate-900">Aktuellt förmögenhetsläge</h2>
+      <p class="text-xs text-slate-500">Ackumulerade saldon på era sparkonton och lån idag.</p>
+    </div>
+    <a href="/loans" class="text-xs font-medium text-teal-700 hover:underline">Hantera på Spar &amp; Lån →</a>
+  </div>
+
+  <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+    <div class="rounded-xl bg-indigo-50/60 border border-indigo-100 p-3.5">
+      <p class="text-xs text-indigo-800">Totalt sparat på sparkonton</p>
+      <p class="text-xl font-bold text-indigo-900 mt-0.5">{{ total_saved|sek }}</p>
+      {% if savings_summaries %}
+      <ul class="mt-2 space-y-1 text-xs text-slate-600">
+        {% for ss in savings_summaries %}
+        <li class="flex justify-between">
+          <span>{{ ss.account.name }}</span>
+          <strong class="text-slate-900">{{ ss.current_balance|sek }}</strong>
+        </li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+    </div>
+    <div class="rounded-xl bg-slate-50 border border-slate-200 p-3.5">
+      <p class="text-xs text-slate-600">Total kvarvarande skuld</p>
+      <p class="text-xl font-bold text-slate-900 mt-0.5">{{ total_remaining_debt|sek }}</p>
+      {% if loan_summaries %}
+      <ul class="mt-2 space-y-1 text-xs text-slate-600">
+        {% for ls in loan_summaries %}
+        <li class="flex justify-between">
+          <span>{{ ls.loan.name }} ({{ ls.paid_percentage }} %)</span>
+          <strong class="text-slate-900">{{ ls.remaining_debt|sek }}</strong>
+        </li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+    </div>
+    <div class="rounded-xl bg-emerald-50/60 border border-emerald-100 p-3.5">
+      <p class="text-xs text-emerald-800">Totalt avbetalt på lån</p>
+      <p class="text-xl font-bold text-emerald-900 mt-0.5">{{ total_amortized_all_time|sek }}</p>
+      <p class="text-xs text-emerald-800/80 mt-2">
+        Sparat + avbetalt: <strong>{{ (total_saved + total_amortized_all_time)|sek }}</strong>
+      </p>
+    </div>
+  </div>
+</section>
+{% endif %}
+
 <!-- Grafer -->
-<div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
   <section class="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
-    <h2 class="text-sm font-semibold text-slate-900 mb-3">Utgifter per grupp (nu vs {{ report.previous_label }})</h2>
-    <div class="h-64"><canvas id="groupChart"></canvas></div>
+    <h2 class="text-sm font-semibold text-slate-900 mb-3">Pengar i sjön vs. Förmögenhetsbygge</h2>
+    <div class="h-60"><canvas id="wealthSplitChart"></canvas></div>
   </section>
 
   <section class="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
-    <h2 class="text-sm font-semibold text-slate-900 mb-3">Stående vs tillfälliga kostnader</h2>
-    <div class="h-64"><canvas id="cadenceChart"></canvas></div>
+    <h2 class="text-sm font-semibold text-slate-900 mb-3">Rena utgifter per grupp</h2>
+    <div class="h-60"><canvas id="groupChart"></canvas></div>
+  </section>
+
+  <section class="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+    <h2 class="text-sm font-semibold text-slate-900 mb-3">Stående vs tillfälliga utgifter</h2>
+    <div class="h-60"><canvas id="cadenceChart"></canvas></div>
+    <p class="text-xs text-slate-500 text-center mt-2">
+      {{ report.fixed_share_pct }} % stående ({{ report.fixed_expenses|sek }}) · {{ report.variable_share_pct }} % tillfälliga ({{ report.variable_expenses|sek }})
+    </p>
   </section>
 </div>
 
 <section class="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
-  <h2 class="text-sm font-semibold text-slate-900 mb-3">Utveckling över tid</h2>
+  <h2 class="text-sm font-semibold text-slate-900 mb-3">Utveckling över tid (Inkomster, Rena utgifter &amp; Förmögenhetsbygge)</h2>
   <div class="h-72"><canvas id="trendChart"></canvas></div>
 </section>
 
 <!-- Tabell per grupp -->
 <section class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
   <div class="px-4 py-3 border-b border-slate-100">
-    <h2 class="font-semibold text-slate-900">Summering per grupp</h2>
+    <h2 class="font-semibold text-slate-900">Summering per utgiftsgrupp (rena utgifter inkl. ränta)</h2>
   </div>
   <div class="overflow-x-auto">
     <table class="min-w-full text-sm">
@@ -137,6 +210,15 @@
 const chartData = {{ chart_data_json|safe }};
 
 if (window.Chart) {
+  new Chart(document.getElementById('wealthSplitChart'), {
+    type: 'doughnut',
+    data: {
+      labels: chartData.wealth_split.labels,
+      datasets: [{ data: chartData.wealth_split.values, backgroundColor: ['#e11d48', '#4f46e5', '#0891b2'] }]
+    },
+    options: { responsive: true, maintainAspectRatio: false }
+  });
+
   new Chart(document.getElementById('groupChart'), {
     type: 'bar',
     data: {
@@ -163,9 +245,10 @@ if (window.Chart) {
     data: {
       labels: chartData.trend.labels,
       datasets: [
-        { label: 'Inkomster', data: chartData.trend.income, borderColor: '#059669', backgroundColor: 'rgba(5,150,105,0.1)', tension: 0.25 },
-        { label: 'Utgifter', data: chartData.trend.expenses, borderColor: '#e11d48', backgroundColor: 'rgba(225,29,72,0.1)', tension: 0.25 },
-        { label: 'Stående', data: chartData.trend.fixed, borderColor: '#0f766e', borderDash: [5, 5], tension: 0.25 }
+        { label: 'Inkomster', data: chartData.trend.income, borderColor: '#059669', backgroundColor: 'rgba(5,150,105,0.08)', tension: 0.25 },
+        { label: 'Rena utgifter ("Pengar i sjön")', data: chartData.trend.expenses, borderColor: '#e11d48', backgroundColor: 'rgba(225,29,72,0.08)', tension: 0.25 },
+        { label: 'Förmögenhetsbygge (Spar + Amort.)', data: chartData.trend.wealth_building, borderColor: '#0891b2', backgroundColor: 'rgba(8,145,178,0.08)', tension: 0.25 },
+        { label: 'Sparande', data: chartData.trend.allocations, borderColor: '#4f46e5', borderDash: [4, 4], tension: 0.25 }
       ]
     },
     options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true } } }

@@ -8,7 +8,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.database import init_db
-from app.routes import categories, formulas, insights, loans, monthly, transactions
+from app.routes import categories, insights, loans, monthly, transactions
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
@@ -27,7 +27,6 @@ app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 app.include_router(transactions.router)
 app.include_router(categories.router)
 app.include_router(monthly.router)
-app.include_router(formulas.router)
 app.include_router(loans.router)
 app.include_router(insights.router)
 

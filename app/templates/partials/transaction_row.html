@@ -1,10 +1,25 @@
 <li id="tx-row-{{ tx.id }}" class="py-3 px-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 hover:bg-slate-50">
   <div class="min-w-0">
-    <div class="flex flex-wrap items-center gap-2">
+    <div class="flex flex-wrap items-center gap-1.5">
       <span class="font-medium text-slate-900">{{ tx.category.name }}</span>
       <span class="text-xs px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">{{ tx.category.group_name }}</span>
+      {% if tx.category.type == 'allocation' %}
+      <span class="text-xs px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800">Avsättning</span>
+      {% elif tx.category.type == 'amortization' %}
+      <span class="text-xs px-2 py-0.5 rounded-full bg-cyan-100 text-cyan-800">Amortering</span>
+      {% endif %}
+      {% if tx.split_type == 'pocket_50/50' %}
+      <span class="text-xs px-2 py-0.5 rounded-full bg-purple-100 text-purple-800">Fickpengar 50/50</span>
+      {% elif tx.split_type == 'reimbursable' %}
+      <span class="text-xs px-2 py-0.5 rounded-full {% if tx.is_reimbursed %}bg-emerald-100 text-emerald-800{% else %}bg-amber-100 text-amber-800{% endif %}">
+        {% if tx.is_reimbursed %}Ersatt ✓{% else %}Väntar på ersättning{% endif %}
+      </span>
+      {% endif %}
+      {% if tx.payment_method %}
+      <span class="text-xs px-2 py-0.5 rounded-full bg-sky-100 text-sky-800">{{ payment_method_labels.get(tx.payment_method, tx.payment_method) }}</span>
+      {% endif %}
       {% if tx.is_generated %}
-      <span class="text-xs px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">Stående</span>
+      <span class="text-xs px-2 py-0.5 rounded-full bg-slate-200 text-slate-700">Stående</span>
       {% endif %}
     </div>
     <p class="text-xs text-slate-500 mt-0.5">
@@ -14,8 +29,8 @@
   </div>
 
   <div class="flex items-center justify-between sm:justify-end gap-3 shrink-0">
-    <span class="font-semibold text-sm sm:text-base {% if tx.category.type == 'income' %}text-emerald-700{% else %}text-slate-900{% endif %}">
-      {% if tx.category.type == 'income' %}+{% else %}−{% endif %}{{ tx.amount|sek }}
+    <span class="font-semibold text-sm sm:text-base {% if tx.category.type == 'income' %}text-emerald-700{% elif tx.category.type == 'allocation' %}text-indigo-700{% elif tx.category.type == 'amortization' %}text-cyan-700{% else %}text-slate-900{% endif %}">
+      {% if tx.category.type == 'income' %}+{% elif tx.category.type == 'allocation' %}→ {% elif tx.category.type == 'amortization' %}↓ {% else %}−{% endif %}{{ tx.amount|sek }}
     </span>
     <div class="flex items-center gap-1.5">
       <button type="button"

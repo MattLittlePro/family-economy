@@ -8,9 +8,9 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
 
+from app.config import VALID_ACCOUNTS, VALID_PAYMENT_METHODS
 from app.database import get_db
 from app.models import Settlement, Transaction
-from app.services.formula_engine import evaluate_all_formulas
 from app.services.insights import SWEDISH_MONTHS
 from app.services.reconciliation import (
     calculate_monthly_reconciliation,
@@ -42,6 +42,9 @@ def monthly_view(
     month: int,
     allowance: Optional[str] = Query(None),
     generated: Optional[int] = Query(None),
+    payment_method: Optional[str] = Query(None),
+    account: Optional[str] = Query(None),
+    edit_settlement_id: Optional[int] = Query(None),
     db: Session = Depends(get_db),
 ):
     if not (1 <= month <= 12) or not (2000 <= year <= 2100):
@@ -57,13 +60,26 @@ def monthly_view(
     rec = calculate_monthly_reconciliation(db, year, month, allowance_override=allowance_override)
     start_date, end_date = month_date_range(year, month)
 
+    tx_stmt = (
+        select(Transaction)
+        .options(joinedload(Transaction.category))
+        .where(Transaction.date >= start_date, Transaction.date <= end_date)
+    )
+
+    pm_filter = (payment_method or "").strip().lower()
+    if pm_filter and pm_filter in VALID_PAYMENT_METHODS:
+        tx_stmt = tx_stmt.where(Transaction.payment_method == pm_filter)
+    else:
+        pm_filter = ""
+
+    acc_filter = (account or "").strip()
+    if acc_filter and acc_filter in VALID_ACCOUNTS:
+        tx_stmt = tx_stmt.where(Transaction.account == acc_filter)
+    else:
+        acc_filter = ""
+
     txs = list(
-        db.scalars(
-            select(Transaction)
-            .options(joinedload(Transaction.category))
-            .where(Transaction.date >= start_date, Transaction.date <= end_date)
-            .order_by(Transaction.date.desc(), Transaction.id.desc())
-        ).all()
+        db.scalars(tx_stmt.order_by(Transaction.date.desc(), Transaction.id.desc())).all()
     )
 
     settlements = list(
@@ -73,9 +89,13 @@ def monthly_view(
             .order_by(Settlement.date.desc(), Settlement.id.desc())
         ).all()
     )
+    editing_settlement = db.get(Settlement, edit_settlement_id) if edit_settlement_id else None
 
-    formula_results = evaluate_all_formulas(db, start_date, end_date, only_month_visible=True)
     (prev_y, prev_m), (next_y, next_m) = _prev_next_month(year, month)
+    today_iso = date.today().isoformat()
+    default_settlement_date = (
+        min(today_iso, end_date) if start_date <= today_iso <= end_date else end_date
+    )
 
     ctx = build_context(
         request,
@@ -91,11 +111,11 @@ def monthly_view(
         allowance_input=allowance or "",
         generated_count=generated,
         transactions=txs,
+        payment_method_filter=pm_filter,
+        account_filter=acc_filter,
         settlements=settlements,
-        formula_results=formula_results,
-        default_settlement_date=min(date.today().isoformat(), end_date)
-        if start_date <= date.today().isoformat() <= end_date
-        else end_date,
+        editing_settlement=editing_settlement,
+        default_settlement_date=default_settlement_date,
     )
     return templates.TemplateResponse(request, "monthly.html", ctx)
 
@@ -140,6 +160,36 @@ def create_settlement(
         note=note.strip() or None,
     )
     db.add(settlement)
+    db.commit()
+    return RedirectResponse(url=f"/month/{year}/{month}", status_code=303)
+
+
+@router.post("/{year}/{month}/settlements/{settlement_id}", response_class=RedirectResponse)
+def update_settlement(
+    year: int,
+    month: int,
+    settlement_id: int,
+    s_date: str = Form(..., alias="date"),
+    from_user: str = Form(...),
+    to_user: str = Form(...),
+    amount: str = Form(...),
+    note: str = Form(""),
+    db: Session = Depends(get_db),
+):
+    settlement = db.get(Settlement, settlement_id)
+    if settlement is None:
+        raise HTTPException(status_code=404, detail="Regleringen hittades inte.")
+    if from_user == to_user:
+        raise HTTPException(status_code=400, detail="Avsändare och mottagare kan inte vara samma.")
+    parsed_amount = parse_decimal(amount)
+    if parsed_amount <= 0:
+        raise HTTPException(status_code=400, detail="Beloppet måste vara större än 0.")
+
+    settlement.date = s_date.strip()
+    settlement.from_user = from_user
+    settlement.to_user = to_user
+    settlement.amount = parsed_amount
+    settlement.note = note.strip() or None
     db.commit()
     return RedirectResponse(url=f"/month/{year}/{month}", status_code=303)
 

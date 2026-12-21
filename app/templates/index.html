@@ -26,7 +26,7 @@
                 class="w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm focus:border-teal-600 focus:outline-none">
           {% for cat in categories %}
           <option value="{{ cat.id }}" {% if selected_category and cat.id == selected_category.id %}selected{% endif %}>
-            {% if cat.type == 'income' %}[+] {% endif %}{{ cat.name }} ({{ cat.group_name }})
+            {% if cat.type == 'income' %}[+] {% elif cat.type == 'allocation' %}[→] {% elif cat.type == 'amortization' %}[↓] {% endif %}{{ cat.name }} ({{ cat.group_name }})
           </option>
           {% endfor %}
         </select>
@@ -48,10 +48,22 @@
 
     {% include "partials/category_defaults.html" %}
 
-    <div>
-      <label for="note" class="block text-xs font-medium text-slate-600 mb-1">Anteckning (valfritt)</label>
-      <input id="note" name="note" type="text" placeholder="t.ex. ICA Maxi, Tankning..."
-             class="w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm focus:border-teal-600 focus:outline-none" />
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      <div>
+        <label for="payment_method" class="block text-xs font-medium text-slate-600 mb-1">Betalsätt (valfritt)</label>
+        <select id="payment_method" name="payment_method"
+                class="w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm focus:border-teal-600 focus:outline-none">
+          {% for key, label in payment_method_labels.items() %}
+          <option value="{{ key }}">{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="sm:col-span-2">
+        <label for="note" class="block text-xs font-medium text-slate-600 mb-1">Anteckning (valfritt)</label>
+        <input id="note" name="note" type="text" placeholder="t.ex. ICA Maxi, Apotea, Tankning..."
+               class="w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm focus:border-teal-600 focus:outline-none" />
+      </div>
     </div>
 
     <button type="submit"

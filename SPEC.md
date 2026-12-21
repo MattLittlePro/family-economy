@@ -26,63 +26,46 @@ En självhostad, mobilanpassad webbapplikation (PWA) för att hantera hushållse
 
 ## 3. Funktionella krav (FR)
 
-### FR-1: Dynamiska kategorier och fält
-Användaren ska kunna skapa, redigera och arkivera egna poster/kategorier via `/categories` utan kodändringar.
+### FR-1: Dynamiska kategorier & Utjämningskuvert
+Användaren ska kunna skapa, redigera, arkivera och radera (om oanvända) kategorier samt hantera utjämningskuvert via `/categories` (full CRUD).
 Varje kategori har:
-- `name`: Namn (t.ex. *Lön*, *El*, *Försäkring bil*, *Mat*).
-- `type`: `income` (Inkomst) eller `expense` (Utgift).
+- `name`: Namn (t.ex. *Lön*, *El*, *Försäkring bil*, *Buffert*).
+- `type`: `income` (Inkomst), `expense` (Utgift/förbrukning), `allocation` (Avsättning / Sparande) eller `amortization` (Amortering / avbetalning).
 - `cadence`: `fixed` (Stående) eller `variable` (Tillfällig).
-- `group_name`: Valfritt område för insikter (t.ex. *Drift*, *Boende*, *Bil*, *Hushåll*, *Sparande*, *Fickpengar*).
+- `group_name`: Område för insikter och kuvertkoppling (t.ex. *Drift*, *Boende*, *Bil*, *Hushåll*, *Sparande*).
 - `default_account`: `shared`, `user_a` eller `user_b`.
-- `default_split`: `50/50`, `100_a` eller `100_b`.
-- `default_amount`: Valfritt standardbelopp (används vid generering av stående månadsutgifter/inkomster).
+- `default_split`: `50/50`, `pocket_50/50`, `100_a`, `100_b` eller `reimbursable`.
+- `default_amount`: Valfritt standardbelopp (används vid generering av stående månadsutgifter/inkomster/avsättningar).
 - `is_active`: Boolean (arkiverade kategorier döljs i formulär men behålls i historik).
 
-**AC-1:** Användaren kan skapa en ny stående utgift *"Försäkring bil"* i gruppen *"Bil"* med standardkonto `user_a` och fördelning `50/50`, och den blir direkt valbar i registreringsformuläret.
-
-### FR-2: Snabbregistrering & Stående månadsposter
-- **Startvy (`/`):** Mobilanpassat formulär för snabb registrering av utgifter och inkomster.
+### FR-2: Snabbregistrering, Betalsätt & Stående månadsposter
+- **Startvy (`/`):** Mobilanpassat formulär för snabb registrering av utgifter, inkomster och avsättningar.
   - Val av kategori förfyller automatiskt `account` och `split_type` via HTMX (manuellt ändringsbart).
-  - Beloppsfält använder `inputmode="decimal"`.
-  - Vid spara uppdateras listan "Senaste transaktioner" och aktuellt saldo direkt via HTMX utan sidomladdning.
-  - Möjlighet att radera eller redigera en transaktion direkt i listan.
-- **Stående poster:** På månadsvyn (`/month/{year}/{month}`) finns en knapp *"Generera månadens stående poster"* som skapar transaktioner utifrån alla aktiva kategorier med `cadence = 'fixed'`.
-  - **Idempotens:** Funktionen får inte skapa dubbletter för kategorier som redan genererats för vald månad.
+  - Valfritt fält för `payment_method` (`kort`, `klarna`, `walley`, `swish`, `autogiro`, `ovrigt`) som kan filtreras på månadsvyn för bankavstämning.
+  - Full CRUD på transaktioner inkl. 1-klicks-avbockning av ersatta utlägg (`is_reimbursed`).
+- **Stående poster:** På månadsvyn (`/month/{year}/{month}`) finns knappen *"Generera månadens stående poster"* (idempotent).
 
-### FR-3: Månadsavräkning, Fickpengar & Överföringar
+### FR-3: Månadsavräkning, Utjämningskuvert, Överföringschecklista & Fickpengs-skulder
 Service-modulen `app/services/reconciliation.py` beräknar för vald månad:
-- Totala inkomster och utgifter, uppdelat på `fixed` vs `variable`.
-- Totala gemensamma kostnader samt hur mycket som betalats från `shared`, `user_a` respektive `user_b`.
-- Månadens nettoskuld mellan A och B samt **Överföring till A/B**.
-- Möjlighet att logga en skuldreglering (`settlements`, t.ex. *"Swish avstämning"*).
+- Totala inkomster, faktiska konsumtionsutgifter, budgeterade hushållsutgifter och avsättningar.
+- **Utjämningskuvert (`budget_envelopes`):** Fast månadsbudget för t.ex. gruppen *Drift* belastar fickpengarna utan dubbelräkning; mellanskillnaden (`budget − faktiska räkningar`) visas som överföring till/från kuvertkontot tillsammans med ackumulerat saldo och rullande snitt.
+- **Överföringschecklista från Gemensamma kontot:** Exakta belopp till A, B, kuvert och avsättningar, samt kontrollsumma (`reconciliation_check = 0 kr`).
+- **Skulder sinsemellan (ur fickpengar):** Löpande saldo över månadsskiften för `pocket_50/50` och direkta privata utlägg, helt separat från hushållsbudgeten.
+- **Öppna utlägg åt tredje part (`reimbursable`):** Spåras tills de markeras ersatta utan att påverka fickpengarna.
+- Full CRUD på skuldregleringar (`settlements`).
 
-**AC-3:** Om uträknade fickpengar per person är `4 000 kr` och Användare A har betalat `1 250 kr` i gemensamma utgifter från sitt privata konto (`user_a`), ska beräknad överföring till Användare A bli exakt `5 250 kr` (`4 000 + 1 250`).
-
-### FR-4: Konfigurerbar formelmotor (Excel-liknande beräkningsfält)
-Via `/formulas` kan användaren skapa egna nyckeltal/rader som utvärderas i `app/services/formula_engine.py` för valfri tidsperiod.
-- Varje beräkningsfält (`formula_fields`) har ett namn, valfri divisor (default `1.0`, t.ex. `2.0` för 50/50-delning), visningsordning och en lista med termer (`formula_terms`).
-- Varje term har en operator (`+` eller `-`) och pekar på en källa (`source_type`):
-  - `category`: Summan av en specifik kategori.
-  - `group`: Summan av alla transaktioner i en viss `group_name` (t.ex. *Drift*).
-  - `filter`: Filtrerad summa på transaktioner (t.ex. `type=expense`, `split_type=50/50`, `account=user_a`).
-  - `formula`: Refererar till ett annat beräkningsfält (kedjade formler).
-  - `constant`: Ett fast numeriskt belopp (t.ex. fast sparande).
-- **Validering:** Systemet måste detektera och blockera cirkelreferenser innan en formel sparas.
-
-**AC-4:** Skapande av fältet *"Netto efter drift"* = `Summa(Inkomster)` `-` `Grupp(Drift)` visar korrekt summa på månadsvyn. En cirkelreferens (X -> Y -> X) avvisas med ett tydligt valideringsfel.
-
-### FR-5: Lån & Avbetalning
-Via `/loans` hanteras samtliga lån på samma plats (t.ex. Bostadslån, Billån, Privatlån från föräldrar).
+### FR-5: Spar & Lån (Sparkonton, Sparmål & Lån med full CRUD)
+Via `/loans` (*Spar & Lån*) hanteras både sparkonton och lån manuellt (ingen automatisk amorteringsformel):
+- **Sparkonton (`savings_accounts`):** Full CRUD, kopplas till en `allocation`-kategori, stöd för att börja mitt i (`starting_balance` / direktredigering av nuvarande saldo) och automatisk påfyllning vid månadens avsättningar.
+- **Lån (`loans` & `loan_payments`):** Full CRUD på lån och betalningar, valfri manuell `monthly_amortization`, `opening_amortized` ("börja mitt i") samt koppling till en `amortization`-kategori utan dubbelräkning.
 - Stöd för `0.0 %` ränta (privatlån).
-- Kvarvarande skuld beräknas alltid dynamiskt: `initial_amount - SUM(loan_payments.amortization)`.
-- Formulär för att logga en betalning (`amortization` + `interest`), med kryssruta för att samtidigt skapa motsvarande utgiftstransaktion(er) i `transactions`.
-- Progressbar som visar hur stor andel av respektive lån som är avbetalt.
+- Kvarvarande skuld beräknas dynamiskt: `initial_amount - (opening_amortized + SUM(loan_payments.amortization) + SUM(linked_transactions))`.
 
-### FR-6: Insikter (Månad, Kvartal, År)
-Via `/insights` visas ekonomisk uppföljning:
+### FR-6: Holistiska Insikter (Månad, Kvartal, År)
+Via `/insights` visas en holistisk ekonomisk översikt:
 - Tidsfilter: **Månad**, **Kvartal** (`Q1–Q4`) och **År**, inklusive jämförelse mot föregående period.
-- Summering och grafer per **Grupp** (t.ex. total driftskostnad över tid).
-- Fördelning mellan **Stående** (`fixed`) och **Tillfälliga** (`variable`) kostnader.
+- Separerar tydligt **Rena utgifter ("Pengar i sjön", inkl. ränta)**, **Avsättningar (Sparande)** och **Avbetalningar (Amortering)** samt beräknar **Förmögenhetsbygge totalt** och andel av utflöde/inkomst.
+- Visar aktuellt förmögenhetsläge (sparkontosaldon och kvarvarande skulder) samt exkluderar `pocket_50/50` och `reimbursable`.
 
 ---
 

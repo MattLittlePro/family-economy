@@ -12,6 +12,7 @@ from app.models import Transaction
 
 ZERO = Decimal("0.00")
 CENT = Decimal("0.01")
+HUNDRED = Decimal("100")
 
 SWEDISH_MONTHS = [
     "",
@@ -37,7 +38,7 @@ def quantize_money(value: Decimal) -> Decimal:
 def _pct_change(current: Decimal, previous: Decimal) -> Optional[Decimal]:
     if previous == ZERO:
         return None
-    diff = ((current - previous) / previous) * Decimal("100")
+    diff = ((current - previous) / previous) * HUNDRED
     return diff.quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
 
 
@@ -102,6 +103,9 @@ class TrendPoint:
     label: str
     income: Decimal
     expenses: Decimal
+    allocations: Decimal
+    amortizations: Decimal
+    wealth_building: Decimal
     fixed_expenses: Decimal
     variable_expenses: Decimal
 
@@ -124,10 +128,35 @@ class InsightsReport:
     income_delta: Decimal
     income_delta_pct: Optional[Decimal]
 
+    # Rena konsumtionsutgifter ("pengar i sjön", inkl. ränta)
     total_expenses: Decimal
     prev_expenses: Decimal
     expenses_delta: Decimal
     expenses_delta_pct: Optional[Decimal]
+
+    # Avsättningar / Sparande
+    total_allocations: Decimal
+    prev_allocations: Decimal
+    allocations_delta: Decimal
+    allocations_delta_pct: Optional[Decimal]
+
+    # Avbetalningar / Amortering
+    total_amortizations: Decimal
+    prev_amortizations: Decimal
+    amortizations_delta: Decimal
+    amortizations_delta_pct: Optional[Decimal]
+
+    # Förmögenhetsbygge = Sparande + Amortering
+    wealth_building_total: Decimal
+    prev_wealth_building_total: Decimal
+    wealth_building_delta: Decimal
+    wealth_building_delta_pct: Optional[Decimal]
+
+    # Andel av totalt utflöde (förbrukning vs. förmögenhetsbygge)
+    consumption_share_pct: Decimal
+    wealth_share_pct: Decimal
+    # Andel förmögenhetsbygge av total inkomst (sparkvot inkl. amortering)
+    wealth_of_income_pct: Optional[Decimal]
 
     net_result: Decimal
     prev_net_result: Decimal
@@ -151,17 +180,27 @@ def _load_txs(session: Session, start_date: str, end_date: str) -> list[Transact
     )
 
 
-def _summarize_txs(txs: list[Transaction]) -> tuple[Decimal, Decimal, Decimal, Decimal, dict[str, Decimal]]:
+def _summarize_txs(
+    txs: list[Transaction],
+) -> tuple[Decimal, Decimal, Decimal, Decimal, Decimal, Decimal, dict[str, Decimal]]:
     income = ZERO
     expenses = ZERO
+    allocations = ZERO
+    amortizations = ZERO
     fixed_exp = ZERO
     var_exp = ZERO
     by_group: dict[str, Decimal] = {}
 
     for tx in txs:
+        if tx.split_type in ("pocket_50/50", "reimbursable"):
+            continue
         amt = Decimal(tx.amount)
         if tx.category.type == "income":
             income += amt
+        elif tx.category.type == "allocation":
+            allocations += amt
+        elif tx.category.type == "amortization":
+            amortizations += amt
         else:
             expenses += amt
             if tx.category.cadence == "fixed":
@@ -174,6 +213,8 @@ def _summarize_txs(txs: list[Transaction]) -> tuple[Decimal, Decimal, Decimal, D
     return (
         quantize_money(income),
         quantize_money(expenses),
+        quantize_money(allocations),
+        quantize_money(amortizations),
         quantize_money(fixed_exp),
         quantize_money(var_exp),
         {k: quantize_money(v) for k, v in by_group.items()},
@@ -199,11 +240,32 @@ def calculate_insights(
     cur_txs = _load_txs(session, start_date, end_date)
     prev_txs = _load_txs(session, prev_start, prev_end)
 
-    cur_inc, cur_exp, cur_fixed, cur_var, cur_groups = _summarize_txs(cur_txs)
-    prev_inc, prev_exp, _, _, prev_groups = _summarize_txs(prev_txs)
+    cur_inc, cur_exp, cur_alloc, cur_amort, cur_fixed, cur_var, cur_groups = _summarize_txs(cur_txs)
+    prev_inc, prev_exp, prev_alloc, prev_amort, _, _, prev_groups = _summarize_txs(prev_txs)
+
+    cur_wealth = quantize_money(cur_alloc + cur_amort)
+    prev_wealth = quantize_money(prev_alloc + prev_amort)
+
+    total_outflow = cur_exp + cur_wealth
+    if total_outflow > ZERO:
+        consumption_share = (cur_exp / total_outflow * HUNDRED).quantize(
+            Decimal("0.1"), rounding=ROUND_HALF_UP
+        )
+        wealth_share = (Decimal("100.0") - consumption_share).quantize(
+            Decimal("0.1"), rounding=ROUND_HALF_UP
+        )
+    else:
+        consumption_share = Decimal("0.0")
+        wealth_share = Decimal("0.0")
+
+    wealth_of_income_pct = (
+        (cur_wealth / cur_inc * HUNDRED).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
+        if cur_inc > ZERO
+        else None
+    )
 
     if cur_exp > ZERO:
-        fixed_share = (cur_fixed / cur_exp * Decimal("100")).quantize(
+        fixed_share = (cur_fixed / cur_exp * HUNDRED).quantize(
             Decimal("0.1"), rounding=ROUND_HALF_UP
         )
         var_share = (Decimal("100.0") - fixed_share).quantize(
@@ -224,7 +286,7 @@ def calculate_insights(
         prev_amt = prev_groups.get(g, ZERO)
         delta = quantize_money(cur_amt - prev_amt)
         share = (
-            (cur_amt / cur_exp * Decimal("100")).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
+            (cur_amt / cur_exp * HUNDRED).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
             if cur_exp > ZERO
             else Decimal("0.0")
         )
@@ -239,7 +301,6 @@ def calculate_insights(
             )
         )
 
-    # Trend över tid (månadsvis)
     if period_type == "year":
         bucket_months = [(year, m) for m in range(1, 13)]
     elif period_type == "quarter":
@@ -252,12 +313,15 @@ def calculate_insights(
     for by, bm in bucket_months:
         ms, me, _ = period_date_range("month", by, bm)
         mtxs = _load_txs(session, ms, me)
-        minc, mexp, mfix, mvar, _ = _summarize_txs(mtxs)
+        minc, mexp, malloc, mamort, mfix, mvar, _ = _summarize_txs(mtxs)
         trend.append(
             TrendPoint(
                 label=f"{SWEDISH_MONTHS[bm][:3]} {by}",
                 income=minc,
                 expenses=mexp,
+                allocations=malloc,
+                amortizations=mamort,
+                wealth_building=quantize_money(malloc + mamort),
                 fixed_expenses=mfix,
                 variable_expenses=mvar,
             )
@@ -282,8 +346,23 @@ def calculate_insights(
         prev_expenses=prev_exp,
         expenses_delta=quantize_money(cur_exp - prev_exp),
         expenses_delta_pct=_pct_change(cur_exp, prev_exp),
-        net_result=quantize_money(cur_inc - cur_exp),
-        prev_net_result=quantize_money(prev_inc - prev_exp),
+        total_allocations=cur_alloc,
+        prev_allocations=prev_alloc,
+        allocations_delta=quantize_money(cur_alloc - prev_alloc),
+        allocations_delta_pct=_pct_change(cur_alloc, prev_alloc),
+        total_amortizations=cur_amort,
+        prev_amortizations=prev_amort,
+        amortizations_delta=quantize_money(cur_amort - prev_amort),
+        amortizations_delta_pct=_pct_change(cur_amort, prev_amort),
+        wealth_building_total=cur_wealth,
+        prev_wealth_building_total=prev_wealth,
+        wealth_building_delta=quantize_money(cur_wealth - prev_wealth),
+        wealth_building_delta_pct=_pct_change(cur_wealth, prev_wealth),
+        consumption_share_pct=consumption_share,
+        wealth_share_pct=wealth_share,
+        wealth_of_income_pct=wealth_of_income_pct,
+        net_result=quantize_money(cur_inc - cur_exp - cur_alloc - cur_amort),
+        prev_net_result=quantize_money(prev_inc - prev_exp - prev_alloc - prev_amort),
         fixed_expenses=cur_fixed,
         variable_expenses=cur_var,
         fixed_share_pct=fixed_share,

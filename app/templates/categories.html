@@ -1,11 +1,11 @@
 {% extends "base.html" %}
-{% block title %}Kategorier – {{ settings.app_title }}{% endblock %}
+{% block title %}Kategorier & Kuvert – {{ settings.app_title }}{% endblock %}
 
 {% block content %}
 <div class="flex flex-wrap items-center justify-between gap-3">
   <div>
-    <h1 class="text-xl font-bold text-slate-900">Kategorier & fält</h1>
-    <p class="text-sm text-slate-500">Skapa, redigera och arkivera inkomst- och utgiftskategorier.</p>
+    <h1 class="text-xl font-bold text-slate-900">Kategorier & Utjämningskuvert</h1>
+    <p class="text-sm text-slate-500">Full redigering av inkomster, utgifter, avsättningar och buffertkuvert.</p>
   </div>
   <a href="/categories{% if not show_archived %}?show_archived=true{% endif %}"
      class="min-h-[44px] inline-flex items-center px-3.5 rounded-lg border border-slate-300 bg-white text-sm font-medium text-slate-700 hover:bg-slate-50">
@@ -19,6 +19,126 @@
 </div>
 {% endif %}
 
+<!-- Utjämningskuvert (t.ex. Driftskostnadskonto) -->
+<section class="bg-white rounded-xl border border-amber-200 shadow-sm p-4 sm:p-5 space-y-4">
+  <div>
+    <h2 class="font-semibold text-slate-900">
+      {% if editing_envelope %}Redigera utjämningskuvert: {{ editing_envelope.name }}{% else %}Utjämningskuvert (t.ex. Driftskostnadskonto){% endif %}
+    </h2>
+    <p class="text-xs text-slate-500">
+      Belastar månadens fickpengar med en fast budget varje månad och räknar automatiskt ut överföringen till/från sparkontot utifrån faktiska räkningar i gruppen.
+    </p>
+  </div>
+
+  <form method="post"
+        action="{% if editing_envelope %}/categories/envelopes/{{ editing_envelope.id }}{% else %}/categories/envelopes{% endif %}"
+        class="grid grid-cols-1 sm:grid-cols-6 gap-3 items-end">
+    <div class="sm:col-span-2">
+      <label class="block text-xs font-medium text-slate-600 mb-1">Namn</label>
+      <input type="text" name="name" required
+             value="{{ editing_envelope.name if editing_envelope else '' }}"
+             placeholder="t.ex. Driftskostnadskonto"
+             class="w-full min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm" />
+    </div>
+    <div>
+      <label class="block text-xs font-medium text-slate-600 mb-1">Utgiftsgrupp</label>
+      <input type="text" name="group_name" list="group-suggestions" required
+             value="{{ editing_envelope.group_name if editing_envelope else 'Drift' }}"
+             class="w-full min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm" />
+    </div>
+    <div>
+      <label class="block text-xs font-medium text-slate-600 mb-1">Månadsbudget (kr)</label>
+      <input type="text" inputmode="decimal" name="monthly_budget" required
+             value="{{ editing_envelope.monthly_budget|dec_input if editing_envelope else '' }}"
+             placeholder="t.ex. 4000"
+             class="w-full min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm" />
+    </div>
+    <div>
+      <label class="block text-xs font-medium text-slate-600 mb-1">Ingående saldo</label>
+      <input type="text" inputmode="decimal" name="opening_balance"
+             value="{{ editing_envelope.opening_balance|dec_input if editing_envelope else '0' }}"
+             class="w-full min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm" />
+    </div>
+    <div>
+      <label class="block text-xs font-medium text-slate-600 mb-1">Startdatum</label>
+      <input type="date" name="opening_date" required
+             value="{{ editing_envelope.opening_date if editing_envelope else default_opening_date }}"
+             class="w-full min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm" />
+    </div>
+    <div class="sm:col-span-6 flex flex-wrap items-center justify-between gap-3">
+      <label class="inline-flex items-center gap-2 text-xs text-slate-700 min-h-[44px]">
+        <input type="checkbox" name="direct_debit" value="1"
+               {% if editing_envelope and editing_envelope.direct_debit %}checked{% endif %}
+               class="h-4 w-4 rounded border-slate-300 text-teal-700" />
+        Räkningar dras direkt från detta konto (avmarkera om räkningar betalas från Gemensamma kontot och mellanskillnaden förs över)
+      </label>
+      <div class="flex items-center gap-2">
+        <button type="submit"
+                class="min-h-[44px] px-4 rounded-xl bg-amber-700 text-white text-sm font-semibold hover:bg-amber-800">
+          {% if editing_envelope %}Spara kuvert{% else %}Skapa kuvert{% endif %}
+        </button>
+        {% if editing_envelope %}
+        <a href="/categories"
+           class="min-h-[44px] inline-flex items-center px-3 rounded-xl border border-slate-300 text-sm text-slate-700 hover:bg-slate-50">
+          Avbryt
+        </a>
+        {% endif %}
+      </div>
+    </div>
+  </form>
+
+  {% if envelopes %}
+  <div class="overflow-x-auto border-t border-slate-100 pt-3">
+    <table class="min-w-full text-sm">
+      <thead class="text-left text-xs uppercase text-slate-500">
+        <tr>
+          <th class="py-2 pr-3">Kuvert</th>
+          <th class="py-2 pr-3">Grupp</th>
+          <th class="py-2 pr-3 text-right">Budget/mån</th>
+          <th class="py-2 pr-3 text-right">Ing. saldo</th>
+          <th class="py-2 pr-3">Läge</th>
+          <th class="py-2 text-right">Åtgärder</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-slate-100">
+        {% for env in envelopes %}
+        <tr class="{% if not env.is_active %}text-slate-400{% endif %}">
+          <td class="py-2.5 pr-3 font-medium">
+            {{ env.name }}
+            {% if not env.is_active %}<span class="ml-1 text-xs px-2 py-0.5 rounded-full bg-slate-200 text-slate-600">Pausad</span>{% endif %}
+          </td>
+          <td class="py-2.5 pr-3">{{ env.group_name }}</td>
+          <td class="py-2.5 pr-3 text-right font-semibold">{{ env.monthly_budget|sek }}</td>
+          <td class="py-2.5 pr-3 text-right">{{ env.opening_balance|sek }} <span class="text-xs text-slate-400">({{ env.opening_date }})</span></td>
+          <td class="py-2.5 pr-3 text-xs">
+            {% if env.direct_debit %}Direktdragning{% else %}Mellanskillnad{% endif %}
+          </td>
+          <td class="py-2.5 text-right whitespace-nowrap space-x-1">
+            <a href="/categories?edit_envelope_id={{ env.id }}"
+               class="inline-flex items-center min-h-[38px] px-2.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-100">
+              Redigera
+            </a>
+            <form method="post" action="/categories/envelopes/{{ env.id }}/toggle-active" class="inline">
+              <button type="submit" class="min-h-[38px] px-2.5 rounded-lg border border-slate-200 text-xs font-medium text-amber-700 hover:bg-amber-50">
+                {% if env.is_active %}Pausa{% else %}Aktivera{% endif %}
+              </button>
+            </form>
+            <form method="post" action="/categories/envelopes/{{ env.id }}/delete" class="inline"
+                  onsubmit="return confirm('Ta bort kuvertet {{ env.name }}?')">
+              <button type="submit" class="min-h-[38px] px-2.5 rounded-lg border border-rose-200 text-xs font-medium text-rose-700 hover:bg-rose-50">
+                Ta bort
+              </button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+</section>
+
+<!-- Ny / Redigera kategori -->
 <section class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 sm:p-5">
   <h2 class="font-semibold text-slate-900 mb-3">
     {% if editing %}Redigera kategori: {{ editing.name }}{% else %}Ny kategori{% endif %}
@@ -35,12 +155,13 @@
       <div>
         <label class="block text-xs font-medium text-slate-600 mb-1">Typ</label>
         <select name="type" required class="w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm">
-          <option value="expense" {% if not editing or editing.type == 'expense' %}selected{% endif %}>Utgift</option>
-          <option value="income" {% if editing and editing.type == 'income' %}selected{% endif %}>Inkomst</option>
+          {% for key, label in category_type_labels.items() %}
+          <option value="{{ key }}" {% if editing and editing.type == key %}selected{% elif not editing and key == 'expense' %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
         </select>
       </div>
       <div>
-        <label class="block text-xs font-medium text-slate-600 mb-1">Typ av kostnad</label>
+        <label class="block text-xs font-medium text-slate-600 mb-1">Kadens</label>
         <select name="cadence" required class="w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm">
           <option value="variable" {% if not editing or editing.cadence == 'variable' %}selected{% endif %}>Tillfällig (variable)</option>
           <option value="fixed" {% if editing and editing.cadence == 'fixed' %}selected{% endif %}>Stående (fixed)</option>
@@ -123,8 +244,8 @@
             {% endif %}
           </td>
           <td class="px-4 py-3">
-            <span class="inline-block px-2 py-0.5 rounded-full text-xs {% if cat.type == 'income' %}bg-emerald-100 text-emerald-800{% else %}bg-rose-100 text-rose-800{% endif %}">
-              {{ 'Inkomst' if cat.type == 'income' else 'Utgift' }}
+            <span class="inline-block px-2 py-0.5 rounded-full text-xs {% if cat.type == 'income' %}bg-emerald-100 text-emerald-800{% elif cat.type == 'allocation' %}bg-indigo-100 text-indigo-800{% elif cat.type == 'amortization' %}bg-cyan-100 text-cyan-800{% else %}bg-rose-100 text-rose-800{% endif %}">
+              {{ category_type_labels.get(cat.type, cat.type) }}
             </span>
             <span class="inline-block ml-1 px-2 py-0.5 rounded-full text-xs bg-slate-100 text-slate-700">
               {{ 'Stående' if cat.cadence == 'fixed' else 'Tillfällig' }}
@@ -137,7 +258,7 @@
           <td class="px-4 py-3 text-right">
             {% if cat.default_amount is not none %}{{ cat.default_amount|sek }}{% else %}–{% endif %}
           </td>
-          <td class="px-4 py-3 text-right whitespace-nowrap">
+          <td class="px-4 py-3 text-right whitespace-nowrap space-x-1">
             <a href="/categories?edit_id={{ cat.id }}{% if show_archived %}&show_archived=true{% endif %}"
                class="inline-flex items-center min-h-[40px] px-3 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-100">
               Redigera
@@ -147,6 +268,13 @@
               <button type="submit"
                       class="min-h-[40px] px-3 rounded-lg border border-slate-200 text-xs font-medium {% if cat.is_active %}text-amber-700 hover:bg-amber-50{% else %}text-teal-700 hover:bg-teal-50{% endif %}">
                 {% if cat.is_active %}Arkivera{% else %}Återställ{% endif %}
+              </button>
+            </form>
+            <form method="post" action="/categories/{{ cat.id }}/delete" class="inline"
+                  onsubmit="return confirm('Radera kategorin {{ cat.name }}?')">
+              <button type="submit"
+                      class="min-h-[40px] px-3 rounded-lg border border-rose-200 text-xs font-medium text-rose-700 hover:bg-rose-50">
+                Ta bort
               </button>
             </form>
           </td>

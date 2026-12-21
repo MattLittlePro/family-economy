@@ -19,7 +19,7 @@
              placeholder="Belopp"
              class="min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm" />
     </div>
-    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+    <div class="grid grid-cols-1 sm:grid-cols-4 gap-2">
       <select name="account" required
               class="min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm">
         {% for key, label in account_labels.items() %}
@@ -32,21 +32,36 @@
         <option value="{{ key }}" {% if tx.split_type == key %}selected{% endif %}>{{ label }}</option>
         {% endfor %}
       </select>
+      <select name="payment_method"
+              class="min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm">
+        {% for key, label in payment_method_labels.items() %}
+        <option value="{{ key }}" {% if (tx.payment_method or '') == key %}selected{% endif %}>Betalsätt: {{ label }}</option>
+        {% endfor %}
+      </select>
       <input type="text" name="note" value="{{ tx.note or '' }}" placeholder="Anteckning"
              class="min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm" />
     </div>
-    <div class="flex items-center gap-2">
-      <button type="submit"
-              class="min-h-[44px] px-4 rounded-lg bg-teal-700 text-white text-sm font-medium hover:bg-teal-800">
-        Spara
-      </button>
-      <button type="button"
-              hx-get="/transactions/{{ tx.id }}/row?source={{ source|default('home') }}"
-              hx-target="#tx-row-{{ tx.id }}"
-              hx-swap="outerHTML"
-              class="min-h-[44px] px-4 rounded-lg border border-slate-300 bg-white text-sm font-medium text-slate-700 hover:bg-slate-50">
-        Avbryt
-      </button>
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2">
+        <button type="submit"
+                class="min-h-[44px] px-4 rounded-lg bg-teal-700 text-white text-sm font-medium hover:bg-teal-800">
+          Spara
+        </button>
+        <button type="button"
+                hx-get="/transactions/{{ tx.id }}/row?source={{ source|default('home') }}"
+                hx-target="#tx-row-{{ tx.id }}"
+                hx-swap="outerHTML"
+                class="min-h-[44px] px-4 rounded-lg border border-slate-300 bg-white text-sm font-medium text-slate-700 hover:bg-slate-50">
+          Avbryt
+        </button>
+      </div>
+      {% if tx.split_type == 'reimbursable' %}
+      <label class="inline-flex items-center gap-2 text-xs text-slate-700 min-h-[44px]">
+        <input type="checkbox" name="is_reimbursed" value="1" {% if tx.is_reimbursed %}checked{% endif %}
+               class="h-4 w-4 rounded border-slate-300 text-teal-700" />
+        Ersatt av tredje part
+      </label>
+      {% endif %}
     </div>
   </form>
 </li>

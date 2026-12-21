@@ -17,12 +17,11 @@ Every scenario is tagged with one of three status tags:
 | Feature File | Spec Area | Verified | Implemented | Not Implemented |
 | --- | --- | ---: | ---: | ---: |
 | `app_setup_and_session.feature` | Setup, PWA, DB, Session | 4 | 3 | 2 |
-| `categories.feature` | FR-1 Dynamic Categories | 2 | 5 | 1 |
-| `transactions.feature` | FR-2 Quick Registration & CRUD | 4 | 5 | 2 |
-| `monthly_reconciliation.feature` | FR-2 Fixed Posts & FR-3 Reconciliation | 3 | 5 | 1 |
-| `formulas.feature` | FR-4 Formula Engine | 3 | 5 | 2 |
-| `loans.feature` | FR-5 Loans & Amortization | 2 | 5 | 3 |
-| `insights.feature` | FR-6 Periodic Insights | 1 | 5 | 2 |
+| `categories.feature` | FR-1 Dynamic Categories & Envelopes | 2 | 5 | 0 |
+| `transactions.feature` | FR-2 Quick Registration, Payment Method & CRUD | 4 | 5 | 0 |
+| `monthly_reconciliation.feature` | FR-2 Fixed Posts & FR-3 Reconciliation & Envelopes | 4 | 5 | 0 |
+| `loans.feature` | FR-5 Loans & Full CRUD | 2 | 5 | 0 |
+| `insights.feature` | FR-6 Periodic Insights & Allocations | 1 | 5 | 0 |
 
 ## Automating Later
 

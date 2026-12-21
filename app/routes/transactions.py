@@ -8,6 +8,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
 
+from app.config import VALID_ACCOUNTS, VALID_PAYMENT_METHODS, VALID_SPLIT_TYPES
 from app.database import get_db
 from app.models import Category, Transaction
 from app.services.reconciliation import calculate_monthly_reconciliation, parse_decimal
@@ -40,6 +41,17 @@ def _recent_transactions(db: Session, limit: int = 20) -> list[Transaction]:
 def _current_month_summary(db: Session):
     today = date.today()
     return calculate_monthly_reconciliation(db, today.year, today.month)
+
+
+def _clean_payment_method(raw: Optional[str]) -> Optional[str]:
+    if not raw:
+        return None
+    cleaned = raw.strip().lower()
+    if not cleaned:
+        return None
+    if cleaned not in VALID_PAYMENT_METHODS:
+        raise HTTPException(status_code=400, detail="Ogiltigt betalsätt.")
+    return cleaned
 
 
 @router.get("/", response_class=HTMLResponse)
@@ -95,6 +107,7 @@ def create_transaction(
     category_id: int = Form(...),
     account: str = Form(...),
     split_type: str = Form(...),
+    payment_method: str = Form(""),
     note: str = Form(""),
     db: Session = Depends(get_db),
 ):
@@ -103,10 +116,11 @@ def create_transaction(
     cat = db.get(Category, category_id)
     if cat is None:
         raise HTTPException(status_code=400, detail="Ogiltig kategori.")
-    if account not in ("shared", "user_a", "user_b"):
+    if account not in VALID_ACCOUNTS:
         raise HTTPException(status_code=400, detail="Ogiltigt konto.")
-    if split_type not in ("50/50", "100_a", "100_b"):
+    if split_type not in VALID_SPLIT_TYPES:
         raise HTTPException(status_code=400, detail="Ogiltig fördelning.")
+    cleaned_pm = _clean_payment_method(payment_method)
 
     try:
         parsed_amount = parse_decimal(amount)
@@ -130,6 +144,8 @@ def create_transaction(
         category_id=cat.id,
         account=account,
         split_type=split_type,
+        payment_method=cleaned_pm,
+        is_reimbursed=False,
         note=note.strip() or None,
         is_generated=False,
     )
@@ -202,6 +218,8 @@ def update_transaction(
     category_id: int = Form(...),
     account: str = Form(...),
     split_type: str = Form(...),
+    payment_method: str = Form(""),
+    is_reimbursed: Optional[str] = Form(None),
     note: str = Form(""),
     source: str = Form("home"),
     redirect_to: Optional[str] = Form(None),
@@ -210,6 +228,10 @@ def update_transaction(
     tx = db.get(Transaction, tx_id)
     if tx is None:
         raise HTTPException(status_code=404, detail="Transaktionen hittades inte.")
+    if account not in VALID_ACCOUNTS:
+        raise HTTPException(status_code=400, detail="Ogiltigt konto.")
+    if split_type not in VALID_SPLIT_TYPES:
+        raise HTTPException(status_code=400, detail="Ogiltig fördelning.")
 
     parsed_amount = parse_decimal(amount)
     tx.date = tx_date.strip()
@@ -217,6 +239,8 @@ def update_transaction(
     tx.category_id = category_id
     tx.account = account
     tx.split_type = split_type
+    tx.payment_method = _clean_payment_method(payment_method)
+    tx.is_reimbursed = is_reimbursed is not None if split_type == "reimbursable" else False
     tx.note = note.strip() or None
     db.commit()
 
@@ -241,6 +265,22 @@ def update_transaction(
         return templates.TemplateResponse(request, "partials/transaction_row.html", ctx)
 
     return RedirectResponse(url=redirect_to or "/", status_code=303)
+
+
+@router.post("/transactions/{tx_id}/toggle-reimbursed", response_class=HTMLResponse)
+def toggle_reimbursed(
+    request: Request,
+    tx_id: int,
+    redirect_to: Optional[str] = Form(None),
+    db: Session = Depends(get_db),
+):
+    tx = db.get(Transaction, tx_id)
+    if tx is None:
+        raise HTTPException(status_code=404, detail="Transaktionen hittades inte.")
+    tx.is_reimbursed = not tx.is_reimbursed
+    db.commit()
+    safe_redirect = redirect_to if (redirect_to and redirect_to.startswith("/")) else "/"
+    return RedirectResponse(url=safe_redirect, status_code=303)
 
 
 @router.delete("/transactions/{tx_id}", response_class=HTMLResponse)

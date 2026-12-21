@@ -69,6 +69,8 @@ def build_context(request: Request, *, active_nav: str = "", **extra: Any) -> di
         "active_nav": active_nav,
         "account_labels": settings.account_labels(),
         "split_labels": settings.split_labels(),
+        "payment_method_labels": settings.payment_method_labels(),
+        "category_type_labels": settings.category_type_labels(),
         "user_labels": settings.user_labels(),
         "today": today.isoformat(),
         "current_year": today.year,

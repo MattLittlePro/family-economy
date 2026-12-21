@@ -52,14 +52,17 @@ class Base(DeclarativeBase):
 class Category(Base):
     __tablename__ = "categories"
     __table_args__ = (
-        CheckConstraint("type IN ('income', 'expense')", name="ck_categories_type"),
+        CheckConstraint(
+            "type IN ('income', 'expense', 'allocation', 'amortization')",
+            name="ck_categories_type",
+        ),
         CheckConstraint("cadence IN ('fixed', 'variable')", name="ck_categories_cadence"),
         CheckConstraint(
             "default_account IN ('shared', 'user_a', 'user_b')",
             name="ck_categories_default_account",
         ),
         CheckConstraint(
-            "default_split IN ('50/50', '100_a', '100_b')",
+            "default_split IN ('50/50', 'pocket_50/50', '100_a', '100_b', 'reimbursable')",
             name="ck_categories_default_split",
         ),
     )
@@ -91,7 +94,7 @@ class Transaction(Base):
             name="ck_transactions_account",
         ),
         CheckConstraint(
-            "split_type IN ('50/50', '100_a', '100_b')",
+            "split_type IN ('50/50', 'pocket_50/50', '100_a', '100_b', 'reimbursable')",
             name="ck_transactions_split_type",
         ),
         Index("idx_transactions_date", "date"),
@@ -106,11 +109,60 @@ class Transaction(Base):
     )
     account: Mapped[str] = mapped_column(String(16), nullable=False)
     split_type: Mapped[str] = mapped_column(String(16), nullable=False)
+    payment_method: Mapped[Optional[str]] = mapped_column(String(24), nullable=True)
+    is_reimbursed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     is_generated: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     created_at: Mapped[str] = mapped_column(String(32), nullable=False, default=utc_now_iso)
 
     category: Mapped["Category"] = relationship(back_populates="transactions")
+
+
+class BudgetEnvelope(Base):
+    """Utjämnings-/buffertkuvert (t.ex. Driftskostnadskonto) kopplat till en utgiftsgrupp."""
+
+    __tablename__ = "budget_envelopes"
+    __table_args__ = (
+        CheckConstraint("monthly_budget >= 0", name="ck_budget_envelopes_monthly_budget"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(120), nullable=False, unique=True)
+    group_name: Mapped[str] = mapped_column(String(80), nullable=False, unique=True)
+    monthly_budget: Mapped[Decimal] = mapped_column(
+        DecimalNumeric(12, 2), nullable=False, default=Decimal("0.00")
+    )
+    opening_balance: Mapped[Decimal] = mapped_column(
+        DecimalNumeric(12, 2), nullable=False, default=Decimal("0.00")
+    )
+    opening_date: Mapped[str] = mapped_column(String(10), nullable=False)  # YYYY-MM-DD
+    direct_debit: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    created_at: Mapped[str] = mapped_column(String(32), nullable=False, default=utc_now_iso)
+
+
+class SavingsAccount(Base):
+    """Sparkonto / sparmål (t.ex. Buffert, Barnsparande) som fylls på via avsättningar."""
+
+    __tablename__ = "savings_accounts"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(120), nullable=False, unique=True)
+    category_id: Mapped[Optional[int]] = mapped_column(
+        Integer, ForeignKey("categories.id", ondelete="SET NULL"), nullable=True, unique=True
+    )
+    starting_balance: Mapped[Decimal] = mapped_column(
+        DecimalNumeric(12, 2), nullable=False, default=Decimal("0.00")
+    )
+    starting_date: Mapped[str] = mapped_column(String(10), nullable=False)  # YYYY-MM-DD
+    target_amount: Mapped[Optional[Decimal]] = mapped_column(
+        DecimalNumeric(12, 2), nullable=True
+    )
+    note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    created_at: Mapped[str] = mapped_column(String(32), nullable=False, default=utc_now_iso)
+
+    category: Mapped[Optional["Category"]] = relationship()
 
 
 class Settlement(Base):
@@ -136,96 +188,12 @@ class Settlement(Base):
     created_at: Mapped[str] = mapped_column(String(32), nullable=False, default=utc_now_iso)
 
 
-class FormulaField(Base):
-    __tablename__ = "formula_fields"
-    __table_args__ = (
-        CheckConstraint("divisor != 0", name="ck_formula_fields_divisor"),
-    )
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    name: Mapped[str] = mapped_column(String(120), nullable=False, unique=True)
-    description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    divisor: Mapped[Decimal] = mapped_column(
-        DecimalNumeric(10, 4), nullable=False, default=Decimal("1.0000")
-    )
-    show_on_month: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
-    sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-
-    terms: Mapped[list["FormulaTerm"]] = relationship(
-        back_populates="formula_field",
-        foreign_keys="FormulaTerm.formula_field_id",
-        cascade="all, delete-orphan",
-        order_by="FormulaTerm.sort_order, FormulaTerm.id",
-    )
-
-
-class FormulaTerm(Base):
-    __tablename__ = "formula_terms"
-    __table_args__ = (
-        CheckConstraint("operator IN ('+', '-')", name="ck_formula_terms_operator"),
-        CheckConstraint(
-            "source_type IN ('category', 'group', 'filter', 'formula', 'constant')",
-            name="ck_formula_terms_source_type",
-        ),
-        CheckConstraint(
-            "filter_type IS NULL OR filter_type IN ('income', 'expense')",
-            name="ck_formula_terms_filter_type",
-        ),
-        CheckConstraint(
-            "filter_cadence IS NULL OR filter_cadence IN ('fixed', 'variable')",
-            name="ck_formula_terms_filter_cadence",
-        ),
-        CheckConstraint(
-            "filter_account IS NULL OR filter_account IN ('shared', 'user_a', 'user_b')",
-            name="ck_formula_terms_filter_account",
-        ),
-        CheckConstraint(
-            "filter_split IS NULL OR filter_split IN ('50/50', '100_a', '100_b')",
-            name="ck_formula_terms_filter_split",
-        ),
-    )
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    formula_field_id: Mapped[int] = mapped_column(
-        Integer, ForeignKey("formula_fields.id", ondelete="CASCADE"), nullable=False
-    )
-    operator: Mapped[str] = mapped_column(String(1), nullable=False, default="+")
-    source_type: Mapped[str] = mapped_column(String(16), nullable=False)
-
-    target_category_id: Mapped[Optional[int]] = mapped_column(
-        Integer, ForeignKey("categories.id"), nullable=True
-    )
-    target_group_name: Mapped[Optional[str]] = mapped_column(String(80), nullable=True)
-    target_formula_id: Mapped[Optional[int]] = mapped_column(
-        Integer, ForeignKey("formula_fields.id"), nullable=True
-    )
-    constant_value: Mapped[Optional[Decimal]] = mapped_column(
-        DecimalNumeric(12, 2), nullable=True
-    )
-
-    filter_type: Mapped[Optional[str]] = mapped_column(String(16), nullable=True)
-    filter_cadence: Mapped[Optional[str]] = mapped_column(String(16), nullable=True)
-    filter_account: Mapped[Optional[str]] = mapped_column(String(16), nullable=True)
-    filter_split: Mapped[Optional[str]] = mapped_column(String(16), nullable=True)
-    sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-
-    formula_field: Mapped["FormulaField"] = relationship(
-        back_populates="terms",
-        foreign_keys=[formula_field_id],
-    )
-    target_category: Mapped[Optional["Category"]] = relationship(
-        foreign_keys=[target_category_id],
-    )
-    target_formula: Mapped[Optional["FormulaField"]] = relationship(
-        foreign_keys=[target_formula_id],
-    )
-
-
 class Loan(Base):
     __tablename__ = "loans"
     __table_args__ = (
         CheckConstraint("initial_amount > 0", name="ck_loans_initial_amount"),
         CheckConstraint("interest_rate >= 0", name="ck_loans_interest_rate"),
+        CheckConstraint("opening_amortized >= 0", name="ck_loans_opening_amortized"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -235,9 +203,19 @@ class Loan(Base):
     interest_rate: Mapped[Decimal] = mapped_column(
         DecimalNumeric(5, 3), nullable=False, default=Decimal("0.000")
     )
+    monthly_amortization: Mapped[Optional[Decimal]] = mapped_column(
+        DecimalNumeric(12, 2), nullable=True
+    )
+    opening_amortized: Mapped[Decimal] = mapped_column(
+        DecimalNumeric(12, 2), nullable=False, default=Decimal("0.00")
+    )
+    linked_category_id: Mapped[Optional[int]] = mapped_column(
+        Integer, ForeignKey("categories.id", ondelete="SET NULL"), nullable=True
+    )
     start_date: Mapped[str] = mapped_column(String(10), nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
 
+    linked_category: Mapped[Optional["Category"]] = relationship()
     payments: Mapped[list["LoanPayment"]] = relationship(
         back_populates="loan",
         cascade="all, delete-orphan",
