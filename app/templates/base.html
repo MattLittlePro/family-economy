@@ -44,6 +44,15 @@
   </header>
 
   <main class="max-w-5xl mx-auto px-4 py-5 space-y-5">
+    <div id="global-error-banner" role="alert"
+         class="hidden px-4 py-3 rounded-xl bg-rose-50 border border-rose-300 text-rose-900 text-sm flex items-start justify-between gap-3 shadow-sm">
+      <div id="global-error-text" class="font-medium break-words"></div>
+      <button type="button"
+              onclick="document.getElementById('global-error-banner').classList.add('hidden')"
+              class="shrink-0 text-xs font-semibold text-rose-700 hover:underline px-2 py-1">
+        Stäng
+      </button>
+    </div>
     {% block content %}{% endblock %}
   </main>
 
@@ -67,5 +76,58 @@
       </a>
     </div>
   </nav>
+
+  <script>
+    (function () {
+      const banner = document.getElementById('global-error-banner');
+      const textEl = document.getElementById('global-error-text');
+
+      function showGlobalError(msg) {
+        if (!banner || !textEl) return;
+        textEl.textContent = msg;
+        banner.classList.remove('hidden');
+        banner.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+
+      function hideGlobalError() {
+        if (!banner) return;
+        banner.classList.add('hidden');
+      }
+
+      // Tillåt HTMX att swappa HTML-felmeddelanden när servern explicit ber om det
+      document.body.addEventListener('htmx:beforeSwap', function (evt) {
+        const xhr = evt.detail.xhr;
+        if (xhr && xhr.getResponseHeader('X-HTMX-Error-Swap') === 'true') {
+          evt.detail.shouldSwap = true;
+          evt.detail.isError = false;
+          hideGlobalError();
+        }
+      });
+
+      // Visa alltid ett tydligt felmeddelande i UI vid 4xx/5xx som inte swappats inline
+      document.body.addEventListener('htmx:responseError', function (evt) {
+        const xhr = evt.detail.xhr;
+        if (xhr && xhr.getResponseHeader('X-HTMX-Error-Swap') === 'true') return;
+        const status = xhr ? xhr.status : '?';
+        const raw = (xhr && xhr.responseText ? xhr.responseText : '').trim();
+        const plain = raw.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 260);
+        showGlobalError(
+          plain
+            ? `Fel (${status}): ${plain}`
+            : `Något gick fel vid anropet till servern (HTTP ${status}).`
+        );
+      });
+
+      document.body.addEventListener('htmx:sendError', function () {
+        showGlobalError('Kunde inte nå servern – kontrollera din anslutning och försök igen.');
+      });
+
+      document.body.addEventListener('htmx:afterRequest', function (evt) {
+        if (evt.detail.successful) {
+          hideGlobalError();
+        }
+      });
+    })();
+  </script>
 </body>
 </html>

@@ -189,10 +189,44 @@ DEFAULT_CATEGORIES: list[dict] = [
 ]
 
 
+def _run_sqlite_table_rebuild(eng: Engine, statements: list[str]) -> None:
+    """Kör SQLite-tabellåterskapning säkert i autocommit-läge med PRAGMA foreign_keys=OFF."""
+    raw_conn = eng.raw_connection()
+    prev_isolation = getattr(raw_conn, "isolation_level", "")
+    try:
+        raw_conn.isolation_level = None
+        cur = raw_conn.cursor()
+        cur.execute("PRAGMA foreign_keys = OFF;")
+        cur.execute("BEGIN;")
+        for stmt in statements:
+            cur.execute(stmt)
+        cur.execute("COMMIT;")
+        cur.execute("PRAGMA foreign_keys = ON;")
+        cur.close()
+    except Exception:
+        try:
+            raw_conn.execute("ROLLBACK;")
+        except Exception:
+            pass
+        raise
+    finally:
+        try:
+            raw_conn.isolation_level = prev_isolation
+        except Exception:
+            pass
+        raw_conn.close()
+
+
 def _migrate_sqlite_schema(eng: Engine) -> None:
     """Uppgraderar befintlig SQLite-databas idempotent utan att tappa data."""
     insp = inspect(eng)
     table_names = set(insp.get_table_names())
+
+    # Rensa gamla borttagna formeltabeller så deras FK:er inte blockerar kategoriborttagning
+    if "formula_terms" in table_names or "formula_fields" in table_names:
+        with eng.begin() as conn:
+            conn.execute(text("DROP TABLE IF EXISTS formula_terms"))
+            conn.execute(text("DROP TABLE IF EXISTS formula_fields"))
 
     if "transactions" in table_names:
         existing_cols = {c["name"] for c in insp.get_columns("transactions")}
@@ -203,6 +237,46 @@ def _migrate_sqlite_schema(eng: Engine) -> None:
                 conn.execute(
                     text("ALTER TABLE transactions ADD COLUMN is_reimbursed BOOLEAN NOT NULL DEFAULT 0")
                 )
+
+        with eng.connect() as conn:
+            tx_sql = conn.execute(
+                text("SELECT sql FROM sqlite_master WHERE type='table' AND name='transactions'")
+            ).scalar()
+        if tx_sql and ("'pocket_50/50'" not in tx_sql or "'reimbursable'" not in tx_sql):
+            _run_sqlite_table_rebuild(
+                eng,
+                [
+                    """
+                    CREATE TABLE transactions_new (
+                        id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+                        date VARCHAR(10) NOT NULL,
+                        amount NUMERIC(12, 2) NOT NULL,
+                        category_id INTEGER NOT NULL,
+                        account VARCHAR(16) NOT NULL,
+                        split_type VARCHAR(16) NOT NULL,
+                        payment_method VARCHAR(24),
+                        is_reimbursed BOOLEAN NOT NULL DEFAULT 0,
+                        note TEXT,
+                        is_generated BOOLEAN NOT NULL DEFAULT 0,
+                        created_at VARCHAR(32) NOT NULL,
+                        CONSTRAINT ck_transactions_amount CHECK (amount >= 0),
+                        CONSTRAINT ck_transactions_account CHECK (account IN ('shared', 'user_a', 'user_b')),
+                        CONSTRAINT ck_transactions_split_type CHECK (split_type IN ('50/50', 'pocket_50/50', '100_a', '100_b', 'reimbursable')),
+                        FOREIGN KEY(category_id) REFERENCES categories (id)
+                    )
+                    """,
+                    """
+                    INSERT INTO transactions_new
+                        (id, date, amount, category_id, account, split_type, payment_method, is_reimbursed, note, is_generated, created_at)
+                    SELECT id, date, amount, category_id, account, split_type, payment_method, is_reimbursed, note, is_generated, created_at
+                    FROM transactions
+                    """,
+                    "DROP TABLE transactions;",
+                    "ALTER TABLE transactions_new RENAME TO transactions;",
+                    "CREATE INDEX IF NOT EXISTS idx_transactions_date ON transactions (date);",
+                    "CREATE INDEX IF NOT EXISTS idx_transactions_category ON transactions (category_id);",
+                ],
+            )
 
     if "loans" in table_names:
         loan_cols = {c["name"] for c in insp.get_columns("loans")}
@@ -225,14 +299,11 @@ def _migrate_sqlite_schema(eng: Engine) -> None:
             create_sql = conn.execute(
                 text("SELECT sql FROM sqlite_master WHERE type='table' AND name='categories'")
             ).scalar()
-        if create_sql and "'amortization'" not in create_sql:
-            # Återskapa categories med uppdaterad CHECK-constraint utan att tappa rader
-            raw_conn = eng.raw_connection()
-            try:
-                cur = raw_conn.cursor()
-                cur.execute("PRAGMA foreign_keys = OFF;")
-                cur.execute("BEGIN;")
-                cur.execute(
+        required_tokens = ("'amortization'", "'allocation'", "'pocket_50/50'", "'reimbursable'")
+        if create_sql and any(tok not in create_sql for tok in required_tokens):
+            _run_sqlite_table_rebuild(
+                eng,
+                [
                     """
                     CREATE TABLE categories_new (
                         id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
@@ -250,26 +321,17 @@ def _migrate_sqlite_schema(eng: Engine) -> None:
                         CONSTRAINT ck_categories_default_account CHECK (default_account IN ('shared', 'user_a', 'user_b')),
                         CONSTRAINT ck_categories_default_split CHECK (default_split IN ('50/50', 'pocket_50/50', '100_a', '100_b', 'reimbursable'))
                     )
-                    """
-                )
-                cur.execute(
+                    """,
                     """
                     INSERT INTO categories_new
                         (id, name, type, cadence, group_name, default_account, default_split, default_amount, is_active, created_at)
                     SELECT id, name, type, cadence, group_name, default_account, default_split, default_amount, is_active, created_at
                     FROM categories
-                    """
-                )
-                cur.execute("DROP TABLE categories;")
-                cur.execute("ALTER TABLE categories_new RENAME TO categories;")
-                cur.execute("COMMIT;")
-                cur.execute("PRAGMA foreign_keys = ON;")
-                cur.close()
-            except Exception:
-                raw_conn.rollback()
-                raise
-            finally:
-                raw_conn.close()
+                    """,
+                    "DROP TABLE categories;",
+                    "ALTER TABLE categories_new RENAME TO categories;",
+                ],
+            )
 
 
 def seed_defaults(session: Session) -> None:

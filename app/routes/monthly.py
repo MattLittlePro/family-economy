@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import date
 from typing import Optional
+from urllib.parse import quote_plus
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -45,6 +46,7 @@ def monthly_view(
     payment_method: Optional[str] = Query(None),
     account: Optional[str] = Query(None),
     edit_settlement_id: Optional[int] = Query(None),
+    error: Optional[str] = Query(None),
     db: Session = Depends(get_db),
 ):
     if not (1 <= month <= 12) or not (2000 <= year <= 2100):
@@ -116,6 +118,7 @@ def monthly_view(
         settlements=settlements,
         editing_settlement=editing_settlement,
         default_settlement_date=default_settlement_date,
+        error=error,
     )
     return templates.TemplateResponse(request, "monthly.html", ctx)
 
@@ -147,10 +150,21 @@ def create_settlement(
     db: Session = Depends(get_db),
 ):
     if from_user == to_user:
-        raise HTTPException(status_code=400, detail="Avsändare och mottagare kan inte vara samma.")
-    parsed_amount = parse_decimal(amount)
+        return RedirectResponse(
+            url=f"/month/{year}/{month}?error=Avs%C3%A4ndare+och+mottagare+kan+inte+vara+samma",
+            status_code=303,
+        )
+    try:
+        parsed_amount = parse_decimal(amount)
+    except ValueError as exc:
+        return RedirectResponse(
+            url=f"/month/{year}/{month}?error={quote_plus(str(exc))}", status_code=303
+        )
     if parsed_amount <= 0:
-        raise HTTPException(status_code=400, detail="Beloppet måste vara större än 0.")
+        return RedirectResponse(
+            url=f"/month/{year}/{month}?error=Beloppet+m%C3%A5ste+vara+st%C3%B6rre+%C3%A4n+0",
+            status_code=303,
+        )
 
     settlement = Settlement(
         date=s_date.strip(),
@@ -180,10 +194,22 @@ def update_settlement(
     if settlement is None:
         raise HTTPException(status_code=404, detail="Regleringen hittades inte.")
     if from_user == to_user:
-        raise HTTPException(status_code=400, detail="Avsändare och mottagare kan inte vara samma.")
-    parsed_amount = parse_decimal(amount)
+        return RedirectResponse(
+            url=f"/month/{year}/{month}?edit_settlement_id={settlement_id}&error=Avs%C3%A4ndare+och+mottagare+kan+inte+vara+samma",
+            status_code=303,
+        )
+    try:
+        parsed_amount = parse_decimal(amount)
+    except ValueError as exc:
+        return RedirectResponse(
+            url=f"/month/{year}/{month}?edit_settlement_id={settlement_id}&error={quote_plus(str(exc))}",
+            status_code=303,
+        )
     if parsed_amount <= 0:
-        raise HTTPException(status_code=400, detail="Beloppet måste vara större än 0.")
+        return RedirectResponse(
+            url=f"/month/{year}/{month}?edit_settlement_id={settlement_id}&error=Beloppet+m%C3%A5ste+vara+st%C3%B6rre+%C3%A4n+0",
+            status_code=303,
+        )
 
     settlement.date = s_date.strip()
     settlement.from_user = from_user

@@ -36,7 +36,7 @@ class DecimalNumeric(TypeDecorator):
         return float(dec.quantize(self._quant, rounding=ROUND_HALF_UP))
 
     def process_result_value(self, value, dialect):
-        if value is None:
+        if value is None or value == "":
             return None
         return Decimal(str(value)).quantize(self._quant, rounding=ROUND_HALF_UP)
 

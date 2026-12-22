@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+import logging
 from datetime import date
 from typing import Optional
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse
 from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, joinedload
 
 from app.config import VALID_ACCOUNTS, VALID_PAYMENT_METHODS, VALID_SPLIT_TYPES
@@ -13,6 +15,8 @@ from app.database import get_db
 from app.models import Category, Transaction
 from app.services.reconciliation import calculate_monthly_reconciliation, parse_decimal
 from app.web import build_context, get_active_user, templates
+
+logger = logging.getLogger("hushallsekonomi")
 
 router = APIRouter()
 
@@ -50,8 +54,29 @@ def _clean_payment_method(raw: Optional[str]) -> Optional[str]:
     if not cleaned:
         return None
     if cleaned not in VALID_PAYMENT_METHODS:
-        raise HTTPException(status_code=400, detail="Ogiltigt betalsätt.")
+        raise ValueError("Ogiltigt betalsätt.")
     return cleaned
+
+
+def _htmx_recent_error(
+    request: Request,
+    db: Session,
+    message: str,
+    *,
+    status_code: int = 400,
+) -> HTMLResponse:
+    ctx = build_context(
+        request,
+        recent_transactions=_recent_transactions(db),
+        summary=_current_month_summary(db),
+        error_message=message,
+        oob_summary=True,
+    )
+    resp = templates.TemplateResponse(
+        request, "partials/recent_transactions.html", ctx, status_code=status_code
+    )
+    resp.headers["X-HTMX-Error-Swap"] = "true"
+    return resp
 
 
 @router.get("/", response_class=HTMLResponse)
@@ -115,27 +140,24 @@ def create_transaction(
 
     cat = db.get(Category, category_id)
     if cat is None:
+        if is_htmx:
+            return _htmx_recent_error(request, db, "Ogiltig kategori.")
         raise HTTPException(status_code=400, detail="Ogiltig kategori.")
     if account not in VALID_ACCOUNTS:
+        if is_htmx:
+            return _htmx_recent_error(request, db, "Ogiltigt konto.")
         raise HTTPException(status_code=400, detail="Ogiltigt konto.")
     if split_type not in VALID_SPLIT_TYPES:
+        if is_htmx:
+            return _htmx_recent_error(request, db, "Ogiltig fördelning.")
         raise HTTPException(status_code=400, detail="Ogiltig fördelning.")
-    cleaned_pm = _clean_payment_method(payment_method)
 
     try:
+        cleaned_pm = _clean_payment_method(payment_method)
         parsed_amount = parse_decimal(amount)
     except ValueError as exc:
         if is_htmx:
-            ctx = build_context(
-                request,
-                recent_transactions=_recent_transactions(db),
-                summary=_current_month_summary(db),
-                error_message=str(exc),
-                oob_summary=True,
-            )
-            return templates.TemplateResponse(
-                request, "partials/recent_transactions.html", ctx, status_code=400
-            )
+            return _htmx_recent_error(request, db, str(exc))
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     tx = Transaction(
@@ -150,7 +172,15 @@ def create_transaction(
         is_generated=False,
     )
     db.add(tx)
-    db.commit()
+    try:
+        db.commit()
+    except SQLAlchemyError as exc:
+        db.rollback()
+        logger.exception("Databasfel vid sparande av transaktion (category_id=%s)", category_id)
+        err_msg = f"Kunde inte spara transaktionen: {getattr(exc, 'orig', exc)}"
+        if is_htmx:
+            return _htmx_recent_error(request, db, err_msg, status_code=500)
+        raise HTTPException(status_code=500, detail=err_msg) from exc
 
     if is_htmx:
         ctx = build_context(
@@ -225,24 +255,42 @@ def update_transaction(
     redirect_to: Optional[str] = Form(None),
     db: Session = Depends(get_db),
 ):
+    is_htmx = request.headers.get("HX-Request") == "true"
     tx = db.get(Transaction, tx_id)
     if tx is None:
         raise HTTPException(status_code=404, detail="Transaktionen hittades inte.")
+    if db.get(Category, category_id) is None:
+        raise HTTPException(status_code=400, detail="Ogiltig kategori.")
     if account not in VALID_ACCOUNTS:
         raise HTTPException(status_code=400, detail="Ogiltigt konto.")
     if split_type not in VALID_SPLIT_TYPES:
         raise HTTPException(status_code=400, detail="Ogiltig fördelning.")
 
-    parsed_amount = parse_decimal(amount)
+    try:
+        parsed_amount = parse_decimal(amount)
+        cleaned_pm = _clean_payment_method(payment_method)
+    except ValueError as exc:
+        if is_htmx:
+            return PlainTextResponse(str(exc), status_code=400)
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
     tx.date = tx_date.strip()
     tx.amount = parsed_amount
     tx.category_id = category_id
     tx.account = account
     tx.split_type = split_type
-    tx.payment_method = _clean_payment_method(payment_method)
+    tx.payment_method = cleaned_pm
     tx.is_reimbursed = is_reimbursed is not None if split_type == "reimbursable" else False
     tx.note = note.strip() or None
-    db.commit()
+    try:
+        db.commit()
+    except SQLAlchemyError as exc:
+        db.rollback()
+        logger.exception("Databasfel vid uppdatering av transaktion #%s", tx_id)
+        err_msg = f"Kunde inte uppdatera transaktionen: {getattr(exc, 'orig', exc)}"
+        if is_htmx:
+            return PlainTextResponse(err_msg, status_code=500)
+        raise HTTPException(status_code=500, detail=err_msg) from exc
 
     tx_loaded = db.scalar(
         select(Transaction)
@@ -250,7 +298,7 @@ def update_transaction(
         .where(Transaction.id == tx_id)
     )
 
-    if request.headers.get("HX-Request") == "true":
+    if is_htmx:
         if source == "month":
             response = HTMLResponse("")
             response.headers["HX-Refresh"] = "true"

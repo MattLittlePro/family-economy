@@ -267,3 +267,110 @@ def test_generate_fixed_monthly_posts_is_idempotent(client, db_session):
 
     all_txs = db_session.scalars(select(Transaction)).all()
     assert len(all_txs) == 2
+
+
+def test_htmx_transaction_error_returns_swappable_message(client, db_session):
+    cat = Category(
+        name="Övrigt",
+        type="expense",
+        cadence="variable",
+        group_name="Övrigt",
+        default_account="shared",
+        default_split="50/50",
+    )
+    db_session.add(cat)
+    db_session.commit()
+
+    bad_resp = client.post(
+        "/transactions",
+        headers={"HX-Request": "true"},
+        data={
+            "date": "2026-12-22",
+            "amount": "inte-ett-tal",
+            "category_id": str(cat.id),
+            "account": "shared",
+            "split_type": "50/50",
+            "payment_method": "",
+            "note": "",
+        },
+    )
+    assert bad_resp.status_code == 400
+    assert bad_resp.headers.get("X-HTMX-Error-Swap") == "true"
+    assert "Ogiltigt tal" in bad_resp.text
+
+
+def test_sqlite_migration_rebuilds_old_v1_transactions_and_categories_constraints(tmp_path):
+    import sqlite3
+    from sqlalchemy.orm import sessionmaker
+    from app.database import create_db_engine, init_db
+
+    old_db = tmp_path / "legacy_v1.db"
+    conn = sqlite3.connect(old_db)
+    conn.executescript(
+        """
+        PRAGMA foreign_keys = ON;
+        CREATE TABLE categories (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name VARCHAR(120) NOT NULL UNIQUE,
+            type VARCHAR(16) NOT NULL CHECK (type IN ('income', 'expense')),
+            cadence VARCHAR(16) NOT NULL CHECK (cadence IN ('fixed', 'variable')),
+            group_name VARCHAR(80) NOT NULL DEFAULT 'Övrigt',
+            default_account VARCHAR(16) NOT NULL CHECK (default_account IN ('shared', 'user_a', 'user_b')),
+            default_split VARCHAR(16) NOT NULL CHECK (default_split IN ('50/50', '100_a', '100_b')),
+            default_amount NUMERIC(12, 2),
+            is_active BOOLEAN NOT NULL DEFAULT 1,
+            created_at VARCHAR(32) NOT NULL DEFAULT '2026-01-01 00:00:00'
+        );
+        CREATE TABLE transactions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            date VARCHAR(10) NOT NULL,
+            amount NUMERIC(12, 2) NOT NULL CHECK (amount >= 0),
+            category_id INTEGER NOT NULL REFERENCES categories(id),
+            account VARCHAR(16) NOT NULL CHECK (account IN ('shared', 'user_a', 'user_b')),
+            split_type VARCHAR(16) NOT NULL CHECK (split_type IN ('50/50', '100_a', '100_b')),
+            note TEXT,
+            is_generated BOOLEAN NOT NULL DEFAULT 0,
+            created_at VARCHAR(32) NOT NULL DEFAULT '2026-01-01 00:00:00'
+        );
+        CREATE TABLE formula_fields (id INTEGER PRIMARY KEY AUTOINCREMENT, name VARCHAR(120));
+        CREATE TABLE formula_terms (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            formula_field_id INTEGER NOT NULL REFERENCES formula_fields(id),
+            target_category_id INTEGER REFERENCES categories(id)
+        );
+        INSERT INTO categories (name, type, cadence, group_name, default_account, default_split)
+        VALUES ('Övrigt', 'expense', 'variable', 'Övrigt', 'shared', '50/50');
+        INSERT INTO transactions (date, amount, category_id, account, split_type, note)
+        VALUES ('2026-12-01', 250, 1, 'shared', '50/50', 'Gammal post');
+        """
+    )
+    conn.commit()
+    conn.close()
+
+    eng = create_db_engine(f"sqlite:///{old_db}")
+    init_db(eng, seed=False)
+    SL = sessionmaker(bind=eng, autoflush=False, autocommit=False, expire_on_commit=False)
+    with SL() as session:
+        # Både nya split_types (pocket_50/50, reimbursable) och nya category-typer ska fungera utan 500!
+        for split in ("50/50", "pocket_50/50", "reimbursable"):
+            session.add(
+                Transaction(
+                    date="2026-12-22",
+                    amount=Decimal("123.00"),
+                    category_id=1,
+                    account="user_a",
+                    split_type=split,
+                    payment_method="walley",
+                )
+            )
+        session.commit()
+        total = len(session.scalars(select(Transaction)).all())
+        assert total == 4
+
+    conn = sqlite3.connect(old_db)
+    tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    assert "formula_fields" not in tables
+    assert "formula_terms" not in tables
+    assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
+    conn.close()
+    eng.dispose()
