@@ -1,3 +1,4 @@
+{% set can_settle = tx|is_settleable_outlay %}
 <li id="tx-row-{{ tx.id }}" class="py-3 px-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 hover:bg-slate-50">
   <div class="min-w-0">
     {% set is_unspecified = tx.category.name|lower == 'ej specificerat' and tx.note %}
@@ -21,6 +22,9 @@
         {% if tx.is_reimbursed %}Ersatt ✓{% else %}Väntar på ersättning{% endif %}
       </span>
       {% endif %}
+      {% if can_settle and tx.is_reimbursed and tx.split_type != 'reimbursable' %}
+      <span class="text-xs px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">Kvittad ✓</span>
+      {% endif %}
       {% if tx.payment_method %}
       <span class="text-xs px-2 py-0.5 rounded-full bg-sky-100 text-sky-800">{{ payment_method_labels.get(tx.payment_method, tx.payment_method) }}</span>
       {% endif %}
@@ -30,6 +34,9 @@
       <span class="text-xs px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">Ange belopp</span>
       {% endif %}
       {% endif %}
+      {% if tx.budget_year and tx.budget_month and (tx.date[:7] != '%04d-%02d'|format(tx.budget_year, tx.budget_month)) %}
+      <span class="text-xs px-2 py-0.5 rounded-full bg-teal-100 text-teal-800">Period: {{ swedish_months[tx.budget_month][:3] }} {{ tx.budget_year }}</span>
+      {% endif %}
     </div>
     <p class="text-xs text-slate-500 mt-0.5">
       {{ tx.date }} · {{ account_labels[tx.account] }} · {{ split_labels[tx.split_type] }}
@@ -37,11 +44,24 @@
     </p>
   </div>
 
-  <div class="flex items-center justify-between sm:justify-end gap-3 shrink-0">
+  <div class="flex items-center justify-between sm:justify-end gap-2.5 shrink-0">
     <span class="font-semibold text-sm sm:text-base {% if tx.category.type == 'income' %}text-emerald-700{% elif tx.category.type == 'allocation' %}text-indigo-700{% elif tx.category.type == 'amortization' %}text-cyan-700{% else %}text-slate-900{% endif %}">
       {% if tx.category.type == 'income' %}+{% elif tx.category.type == 'allocation' %}→ {% elif tx.category.type == 'amortization' %}↓ {% else %}−{% endif %}{{ tx.amount|sek }}
     </span>
     <div class="flex items-center gap-1.5">
+      {% if can_settle %}
+      <label title="Markera utlägget som kvittat/överfört"
+             class="inline-flex items-center gap-1.5 min-h-[44px] px-2.5 rounded-lg border text-xs font-medium cursor-pointer select-none {% if tx.is_reimbursed %}border-emerald-300 bg-emerald-50 text-emerald-800{% else %}border-slate-200 bg-white text-slate-700 hover:bg-slate-50{% endif %}">
+        <input type="checkbox"
+               {% if tx.is_reimbursed %}checked{% endif %}
+               hx-post="/transactions/{{ tx.id }}/toggle-reimbursed?source={{ source|default('home') }}"
+               hx-target="#tx-row-{{ tx.id }}"
+               hx-swap="outerHTML"
+               hx-disabled-elt="this"
+               class="h-4 w-4 rounded border-slate-300 text-emerald-700 focus:ring-emerald-600 cursor-pointer" />
+        <span>{% if tx.split_type == 'reimbursable' %}Ersatt{% else %}Kvittad{% endif %}</span>
+      </label>
+      {% endif %}
       <button type="button"
               hx-get="/transactions/{{ tx.id }}/edit?source={{ source|default('home') }}"
               hx-target="#tx-row-{{ tx.id }}"

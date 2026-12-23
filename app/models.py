@@ -14,6 +14,7 @@ from sqlalchemy import (
     String,
     Text,
     TypeDecorator,
+    UniqueConstraint,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -47,6 +48,25 @@ def utc_now_iso() -> str:
 
 class Base(DeclarativeBase):
     pass
+
+
+class BudgetPeriod(Base):
+    """Manuellt styrd budgetperiod (t.ex. lön-till-lön) kopplad till ett budgetår och en budgetmånad."""
+
+    __tablename__ = "budget_periods"
+    __table_args__ = (
+        UniqueConstraint("year", "month", name="uq_budget_periods_year_month"),
+        CheckConstraint("month >= 1 AND month <= 12", name="ck_budget_periods_month"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    year: Mapped[int] = mapped_column(Integer, nullable=False)
+    month: Mapped[int] = mapped_column(Integer, nullable=False)
+    start_date: Mapped[Optional[str]] = mapped_column(String(10), nullable=True)  # YYYY-MM-DD
+    end_date: Mapped[Optional[str]] = mapped_column(String(10), nullable=True)  # YYYY-MM-DD
+    is_closed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    closed_at: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
+    created_at: Mapped[str] = mapped_column(String(32), nullable=False, default=utc_now_iso)
 
 
 class Category(Base):
@@ -99,6 +119,7 @@ class Transaction(Base):
         ),
         Index("idx_transactions_date", "date"),
         Index("idx_transactions_category", "category_id"),
+        Index("idx_transactions_budget_period", "budget_year", "budget_month"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -113,6 +134,8 @@ class Transaction(Base):
     is_reimbursed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     is_generated: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    budget_year: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    budget_month: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     created_at: Mapped[str] = mapped_column(String(32), nullable=False, default=utc_now_iso)
 
     category: Mapped["Category"] = relationship(back_populates="transactions")
@@ -185,6 +208,8 @@ class Settlement(Base):
     to_user: Mapped[str] = mapped_column(String(16), nullable=False)
     amount: Mapped[Decimal] = mapped_column(DecimalNumeric(12, 2), nullable=False)
     note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    budget_year: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    budget_month: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     created_at: Mapped[str] = mapped_column(String(32), nullable=False, default=utc_now_iso)
 
 

@@ -10,6 +10,7 @@ from fastapi.templating import Jinja2Templates
 
 from app.config import get_settings
 from app.services.insights import SWEDISH_MONTHS
+from app.services.periods import is_settleable_outlay
 
 TEMPLATES_DIR = Path(__file__).resolve().parent / "templates"
 templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
@@ -52,6 +53,7 @@ def format_decimal_input(value: Any) -> str:
 templates.env.filters["sek"] = format_sek
 templates.env.filters["sek_signed"] = format_sek_signed
 templates.env.filters["dec_input"] = format_decimal_input
+templates.env.filters["is_settleable_outlay"] = is_settleable_outlay
 
 
 def build_context(request: Request, *, active_nav: str = "", **extra: Any) -> dict[str, Any]:

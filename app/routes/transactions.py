@@ -13,6 +13,13 @@ from sqlalchemy.orm import Session, joinedload
 from app.config import VALID_ACCOUNTS, VALID_PAYMENT_METHODS, VALID_SPLIT_TYPES
 from app.database import ensure_unspecified_category, get_db
 from app.models import Category, Transaction
+from app.services.periods import (
+    get_active_budget_period,
+    is_settleable_outlay_fields,
+    list_selectable_budget_periods,
+    parse_budget_period,
+    resolve_budget_period_for_date,
+)
 from app.services.reconciliation import calculate_monthly_reconciliation, parse_decimal
 from app.web import build_context, format_sek, templates
 
@@ -43,8 +50,8 @@ def _recent_transactions(db: Session, limit: int = 20) -> list[Transaction]:
 
 
 def _current_month_summary(db: Session):
-    today = date.today()
-    return calculate_monthly_reconciliation(db, today.year, today.month)
+    active_year, active_month = get_active_budget_period(db)
+    return calculate_monthly_reconciliation(db, active_year, active_month)
 
 
 def _clean_payment_method(raw: Optional[str]) -> Optional[str]:
@@ -92,6 +99,9 @@ def quick_expense_page(request: Request, db: Session = Depends(get_db)):
     if all(c.id != default_category.id for c in categories):
         categories.append(default_category)
 
+    active_ym = get_active_budget_period(db)
+    selectable_periods = list_selectable_budget_periods(db, active_ym)
+
     ctx = build_context(
         request,
         active_nav="quick",
@@ -99,6 +109,10 @@ def quick_expense_page(request: Request, db: Session = Depends(get_db)):
         default_category=default_category,
         default_account=default_category.default_account or "shared",
         default_split="50/50",
+        active_period_year=active_ym[0],
+        active_period_month=active_ym[1],
+        active_period_value=f"{active_ym[0]:04d}-{active_ym[1]:02d}",
+        selectable_periods=selectable_periods,
         recent_transactions=_recent_transactions(db),
         summary=_current_month_summary(db),
     )
@@ -114,6 +128,7 @@ def create_quick_expense(
     split_type: str = Form("50/50"),
     category_id: Optional[int] = Form(None),
     tx_date: str = Form("", alias="date"),
+    budget_period: str = Form(""),
     payment_method: str = Form(""),
     db: Session = Depends(get_db),
 ):
@@ -140,6 +155,7 @@ def create_quick_expense(
     try:
         cleaned_pm = _clean_payment_method(payment_method)
         parsed_amount = parse_decimal(amount)
+        parsed_period = parse_budget_period(budget_period)
     except ValueError as exc:
         if is_htmx:
             return _htmx_recent_error(request, db, str(exc))
@@ -160,7 +176,14 @@ def create_quick_expense(
     else:
         cat = ensure_unspecified_category(db)
 
-    cleaned_date = tx_date.strip() or date.today().isoformat()
+    explicit_date = tx_date.strip()
+    cleaned_date = explicit_date or date.today().isoformat()
+    if parsed_period is not None:
+        b_year, b_month = parsed_period
+    elif explicit_date:
+        b_year, b_month = resolve_budget_period_for_date(db, cleaned_date)
+    else:
+        b_year, b_month = get_active_budget_period(db)
 
     tx = Transaction(
         date=cleaned_date,
@@ -172,6 +195,8 @@ def create_quick_expense(
         is_reimbursed=False,
         note=cleaned_description,
         is_generated=False,
+        budget_year=b_year,
+        budget_month=b_month,
     )
     db.add(tx)
     try:
@@ -208,6 +233,9 @@ def register_page(request: Request, db: Session = Depends(get_db)):
     default_split = selected_cat.default_split if selected_cat else "50/50"
     default_amount = selected_cat.default_amount if selected_cat else None
 
+    active_ym = get_active_budget_period(db)
+    selectable_periods = list_selectable_budget_periods(db, active_ym)
+
     ctx = build_context(
         request,
         active_nav="register",
@@ -216,6 +244,10 @@ def register_page(request: Request, db: Session = Depends(get_db)):
         default_account=default_account,
         default_split=default_split,
         default_amount=default_amount,
+        active_period_year=active_ym[0],
+        active_period_month=active_ym[1],
+        active_period_value=f"{active_ym[0]:04d}-{active_ym[1]:02d}",
+        selectable_periods=selectable_periods,
         recent_transactions=_recent_transactions(db),
         summary=_current_month_summary(db),
     )
@@ -252,6 +284,7 @@ def create_transaction(
     account: str = Form(...),
     split_type: str = Form(...),
     payment_method: str = Form(""),
+    budget_period: str = Form(""),
     note: str = Form(""),
     redirect_to: Optional[str] = Form(None),
     db: Session = Depends(get_db),
@@ -275,13 +308,20 @@ def create_transaction(
     try:
         cleaned_pm = _clean_payment_method(payment_method)
         parsed_amount = parse_decimal(amount)
+        parsed_period = parse_budget_period(budget_period)
     except ValueError as exc:
         if is_htmx:
             return _htmx_recent_error(request, db, str(exc))
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
+    cleaned_date = tx_date.strip()
+    if parsed_period is not None:
+        b_year, b_month = parsed_period
+    else:
+        b_year, b_month = resolve_budget_period_for_date(db, cleaned_date)
+
     tx = Transaction(
-        date=tx_date.strip(),
+        date=cleaned_date,
         amount=parsed_amount,
         category_id=cat.id,
         account=account,
@@ -290,6 +330,8 @@ def create_transaction(
         is_reimbursed=False,
         note=note.strip() or None,
         is_generated=False,
+        budget_year=b_year,
+        budget_month=b_month,
     )
     db.add(tx)
     try:
@@ -338,7 +380,24 @@ def edit_transaction_form(
             .order_by(Category.type.asc(), Category.group_name.asc(), Category.name.asc())
         ).all()
     )
-    ctx = build_context(request, tx=tx, categories=categories, source=source)
+    active_ym = get_active_budget_period(db)
+    if tx.budget_year is not None and tx.budget_month is not None:
+        tx_ym = (tx.budget_year, tx.budget_month)
+    else:
+        try:
+            tx_ym = (int(tx.date[:4]), int(tx.date[5:7]))
+        except (ValueError, IndexError):
+            tx_ym = active_ym
+    selectable_periods = list_selectable_budget_periods(db, active_ym, include_ym=tx_ym)
+
+    ctx = build_context(
+        request,
+        tx=tx,
+        categories=categories,
+        source=source,
+        tx_period_value=f"{tx_ym[0]:04d}-{tx_ym[1]:02d}",
+        selectable_periods=selectable_periods,
+    )
     return templates.TemplateResponse(request, "partials/transaction_edit_row.html", ctx)
 
 
@@ -370,6 +429,7 @@ def update_transaction(
     account: str = Form(...),
     split_type: str = Form(...),
     payment_method: str = Form(""),
+    budget_period: Optional[str] = Form(None),
     is_reimbursed: Optional[str] = Form(None),
     note: str = Form(""),
     source: str = Form("home"),
@@ -380,7 +440,8 @@ def update_transaction(
     tx = db.get(Transaction, tx_id)
     if tx is None:
         raise HTTPException(status_code=404, detail="Transaktionen hittades inte.")
-    if db.get(Category, category_id) is None:
+    target_cat = db.get(Category, category_id)
+    if target_cat is None:
         raise HTTPException(status_code=400, detail="Ogiltig kategori.")
     if account not in VALID_ACCOUNTS:
         raise HTTPException(status_code=400, detail="Ogiltigt konto.")
@@ -390,6 +451,7 @@ def update_transaction(
     try:
         parsed_amount = parse_decimal(amount)
         cleaned_pm = _clean_payment_method(payment_method)
+        parsed_period = parse_budget_period(budget_period) if budget_period is not None else None
     except ValueError as exc:
         if is_htmx:
             return PlainTextResponse(str(exc), status_code=400)
@@ -401,7 +463,10 @@ def update_transaction(
     tx.account = account
     tx.split_type = split_type
     tx.payment_method = cleaned_pm
-    tx.is_reimbursed = is_reimbursed is not None if split_type == "reimbursable" else False
+    if parsed_period is not None:
+        tx.budget_year, tx.budget_month = parsed_period
+    can_settle = is_settleable_outlay_fields(split_type, account, target_cat.type)
+    tx.is_reimbursed = (is_reimbursed is not None) if can_settle else False
     tx.note = note.strip() or None
     try:
         db.commit()
@@ -440,14 +505,40 @@ def update_transaction(
 def toggle_reimbursed(
     request: Request,
     tx_id: int,
+    source: str = Query("home"),
     redirect_to: Optional[str] = Form(None),
     db: Session = Depends(get_db),
 ):
-    tx = db.get(Transaction, tx_id)
+    tx = db.scalar(
+        select(Transaction)
+        .options(joinedload(Transaction.category))
+        .where(Transaction.id == tx_id)
+    )
     if tx is None:
         raise HTTPException(status_code=404, detail="Transaktionen hittades inte.")
     tx.is_reimbursed = not tx.is_reimbursed
     db.commit()
+    db.refresh(tx)
+
+    if request.headers.get("HX-Request") == "true":
+        if source == "month":
+            response = HTMLResponse("")
+            response.headers["HX-Refresh"] = "true"
+            return response
+        tx_loaded = db.scalar(
+            select(Transaction)
+            .options(joinedload(Transaction.category))
+            .where(Transaction.id == tx_id)
+        )
+        ctx = build_context(
+            request,
+            tx=tx_loaded,
+            source=source,
+            summary=_current_month_summary(db),
+            oob_summary=True,
+        )
+        return templates.TemplateResponse(request, "partials/transaction_row.html", ctx)
+
     safe_redirect = redirect_to if (redirect_to and redirect_to.startswith("/")) else "/"
     return RedirectResponse(url=safe_redirect, status_code=303)
 

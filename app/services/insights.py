@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
 
 from app.models import Transaction
+from app.services.periods import tx_between_periods_clause
 
 ZERO = Decimal("0.00")
 CENT = Decimal("0.01")
@@ -171,11 +172,13 @@ class InsightsReport:
 
 
 def _load_txs(session: Session, start_date: str, end_date: str) -> list[Transaction]:
+    sy, sm = int(start_date[:4]), int(start_date[5:7])
+    ey, em = int(end_date[:4]), int(end_date[5:7])
     return list(
         session.scalars(
             select(Transaction)
             .options(joinedload(Transaction.category))
-            .where(Transaction.date >= start_date, Transaction.date <= end_date)
+            .where(tx_between_periods_clause(sy, sm, ey, em))
         ).all()
     )
 

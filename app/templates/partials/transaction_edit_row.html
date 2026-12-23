@@ -4,9 +4,17 @@
         hx-swap="outerHTML"
         class="space-y-3">
     <input type="hidden" name="source" value="{{ source|default('home') }}" />
-    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+    <div class="grid grid-cols-1 sm:grid-cols-4 gap-2">
       <input type="date" name="date" value="{{ tx.date }}" required
              class="min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm" />
+      <select name="budget_period"
+              class="min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm">
+        {% for opt in selectable_periods %}
+        <option value="{{ opt.value }}" {% if opt.value == tx_period_value %}selected{% endif %}>
+          Period: {{ swedish_months[opt.month][:3] }} {{ opt.year }}{% if opt.is_active %} (aktiv){% endif %}
+        </option>
+        {% endfor %}
+      </select>
       <select name="category_id" required
               class="min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm">
         {% for cat in categories %}
@@ -55,11 +63,11 @@
           Avbryt
         </button>
       </div>
-      {% if tx.split_type == 'reimbursable' %}
+      {% if tx|is_settleable_outlay %}
       <label class="inline-flex items-center gap-2 text-xs text-slate-700 min-h-[44px]">
         <input type="checkbox" name="is_reimbursed" value="1" {% if tx.is_reimbursed %}checked{% endif %}
                class="h-4 w-4 rounded border-slate-300 text-teal-700" />
-        Ersatt av tredje part
+        {% if tx.split_type == 'reimbursable' %}Ersatt av tredje part{% else %}Utlägget är kvittat / överfört{% endif %}
       </label>
       {% endif %}
     </div>

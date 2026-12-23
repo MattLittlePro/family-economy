@@ -134,10 +134,10 @@
 
     <details class="rounded-xl border border-slate-200 bg-slate-50/70">
       <summary class="cursor-pointer select-none px-3.5 py-2.5 text-xs font-medium text-slate-600 flex items-center justify-between gap-2 list-none">
-        <span>Fler val (kategori, datum, betalsätt)</span>
-        <span class="text-slate-400">Valfritt ▾</span>
+        <span>Fler val (kategori, datum, period, betalsätt)</span>
+        <span class="text-slate-400">{{ swedish_months[active_period_month][:3] }} {{ active_period_year }} ▾</span>
       </summary>
-      <div class="px-3.5 pb-3.5 pt-2 border-t border-slate-200/80 grid grid-cols-1 sm:grid-cols-3 gap-3">
+      <div class="px-3.5 pb-3.5 pt-2 border-t border-slate-200/80 grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div>
           <label for="quick-category" class="block text-xs font-medium text-slate-600 mb-1">Kategori</label>
           <select id="quick-category" name="category_id"
@@ -146,6 +146,18 @@
             {% for cat in categories %}
             <option value="{{ cat.id }}" data-name="{{ cat.name }}" {% if cat.id == default_category.id %}selected{% endif %}>
               {{ cat.name }} ({{ cat.group_name }})
+            </option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div>
+          <label for="quick-budget-period" class="block text-xs font-medium text-slate-600 mb-1">Budgetperiod</label>
+          <select id="quick-budget-period" name="budget_period"
+                  class="w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm focus:border-teal-600 focus:outline-none">
+            {% for opt in selectable_periods %}
+            <option value="{{ opt.value }}" {% if opt.value == active_period_value %}selected{% endif %}>
+              {{ swedish_months[opt.month] }} {{ opt.year }}{% if opt.is_active %} (aktiv){% elif opt.is_closed %} (avslutad){% endif %}
             </option>
             {% endfor %}
           </select>

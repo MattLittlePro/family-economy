@@ -13,6 +13,15 @@ from app.config import VALID_ACCOUNTS, VALID_PAYMENT_METHODS
 from app.database import get_db
 from app.models import Settlement, Transaction
 from app.services.insights import SWEDISH_MONTHS
+from app.services.periods import (
+    close_budget_period,
+    get_active_budget_period,
+    get_budget_period,
+    parse_budget_period,
+    reopen_budget_period,
+    settlement_in_period_clause,
+    tx_in_period_clause,
+)
 from app.services.reconciliation import (
     calculate_monthly_reconciliation,
     generate_fixed_monthly_transactions,
@@ -32,9 +41,9 @@ def _prev_next_month(year: int, month: int) -> tuple[tuple[int, int], tuple[int,
 
 
 @router.get("", response_class=RedirectResponse)
-def redirect_current_month():
-    today = date.today()
-    return RedirectResponse(url=f"/month/{today.year}/{today.month}", status_code=302)
+def redirect_current_month(db: Session = Depends(get_db)):
+    active_year, active_month = get_active_budget_period(db)
+    return RedirectResponse(url=f"/month/{active_year}/{active_month}", status_code=302)
 
 
 @router.get("/{year}/{month}", response_class=HTMLResponse)
@@ -45,6 +54,8 @@ def monthly_view(
     allowance: Optional[str] = Query(None),
     generated: Optional[int] = Query(None),
     undone: Optional[int] = Query(None),
+    closed_from: Optional[str] = Query(None),
+    reopened: Optional[int] = Query(None),
     payment_method: Optional[str] = Query(None),
     account: Optional[str] = Query(None),
     edit_settlement_id: Optional[int] = Query(None),
@@ -64,11 +75,24 @@ def monthly_view(
     rec = calculate_monthly_reconciliation(db, year, month, allowance_override=allowance_override)
     start_date, end_date = month_date_range(year, month)
 
+    budget_period = get_budget_period(db, year, month)
+    active_year, active_month = get_active_budget_period(db)
+    is_active_period = (year, month) == (active_year, active_month)
+
+    closed_from_label = None
+    if closed_from:
+        try:
+            parsed_cf = parse_budget_period(closed_from)
+            if parsed_cf is not None:
+                cf_y, cf_m = parsed_cf
+                closed_from_label = f"{SWEDISH_MONTHS[cf_m]} {cf_y}"
+        except ValueError:
+            closed_from_label = None
+
     generated_tx_count = int(
         db.scalar(
             select(func.count(Transaction.id)).where(
-                Transaction.date >= start_date,
-                Transaction.date <= end_date,
+                tx_in_period_clause(year, month),
                 Transaction.is_generated.is_(True),
             )
         )
@@ -78,7 +102,7 @@ def monthly_view(
     tx_stmt = (
         select(Transaction)
         .options(joinedload(Transaction.category))
-        .where(Transaction.date >= start_date, Transaction.date <= end_date)
+        .where(tx_in_period_clause(year, month))
     )
 
     pm_filter = (payment_method or "").strip().lower()
@@ -100,7 +124,7 @@ def monthly_view(
     settlements = list(
         db.scalars(
             select(Settlement)
-            .where(Settlement.date >= start_date, Settlement.date <= end_date)
+            .where(settlement_in_period_clause(year, month))
             .order_by(Settlement.date.desc(), Settlement.id.desc())
         ).all()
     )
@@ -108,9 +132,12 @@ def monthly_view(
 
     (prev_y, prev_m), (next_y, next_m) = _prev_next_month(year, month)
     today_iso = date.today().isoformat()
-    default_settlement_date = (
-        min(today_iso, end_date) if start_date <= today_iso <= end_date else end_date
-    )
+    if is_active_period:
+        default_settlement_date = today_iso
+    else:
+        default_settlement_date = (
+            min(today_iso, end_date) if start_date <= today_iso <= end_date else end_date
+        )
 
     ctx = build_context(
         request,
@@ -122,6 +149,13 @@ def monthly_view(
         prev_month=prev_m,
         next_year=next_y,
         next_month=next_m,
+        next_month_name=SWEDISH_MONTHS[next_m],
+        budget_period=budget_period,
+        is_active_period=is_active_period,
+        active_period_year=active_year,
+        active_period_month=active_month,
+        closed_from_label=closed_from_label,
+        reopened=bool(reopened),
         rec=rec,
         allowance_input=allowance or "",
         generated_count=generated,
@@ -136,6 +170,39 @@ def monthly_view(
         error=error,
     )
     return templates.TemplateResponse(request, "monthly.html", ctx)
+
+
+@router.post("/{year}/{month}/close-period", response_class=RedirectResponse)
+def close_period_route(
+    year: int,
+    month: int,
+    closed_date: Optional[str] = Form(None),
+    db: Session = Depends(get_db),
+):
+    if not (1 <= month <= 12) or not (2000 <= year <= 2100):
+        raise HTTPException(status_code=400, detail="Ogiltig månad.")
+    _closed, next_period = close_budget_period(
+        db, year, month, closed_date=closed_date if (closed_date and closed_date.strip()) else None
+    )
+    return RedirectResponse(
+        url=f"/month/{next_period.year}/{next_period.month}?closed_from={year:04d}-{month:02d}",
+        status_code=303,
+    )
+
+
+@router.post("/{year}/{month}/reopen-period", response_class=RedirectResponse)
+def reopen_period_route(
+    year: int,
+    month: int,
+    db: Session = Depends(get_db),
+):
+    if not (1 <= month <= 12) or not (2000 <= year <= 2100):
+        raise HTTPException(status_code=400, detail="Ogiltig månad.")
+    reopen_budget_period(db, year, month)
+    return RedirectResponse(
+        url=f"/month/{year}/{month}?reopened=1",
+        status_code=303,
+    )
 
 
 @router.post("/{year}/{month}/generate-fixed", response_class=RedirectResponse)
@@ -202,6 +269,8 @@ def create_settlement(
         to_user=to_user,
         amount=parsed_amount,
         note=note.strip() or None,
+        budget_year=year,
+        budget_month=month,
     )
     db.add(settlement)
     db.commit()

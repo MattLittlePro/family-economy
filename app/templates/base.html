@@ -24,7 +24,7 @@
       <nav class="hidden lg:flex items-center gap-1 text-sm font-medium" aria-label="Huvudmeny">
         <a href="/" class="px-3 py-2 rounded-lg transition {% if active_nav == 'quick' %}bg-white/20{% else %}hover:bg-white/10{% endif %}">Snabbutlägg</a>
         <a href="/register" class="px-3 py-2 rounded-lg transition {% if active_nav == 'register' %}bg-white/20{% else %}hover:bg-white/10{% endif %}">Registrera</a>
-        <a href="/month/{{ current_year }}/{{ current_month }}" class="px-3 py-2 rounded-lg transition {% if active_nav == 'month' %}bg-white/20{% else %}hover:bg-white/10{% endif %}">Månad</a>
+        <a href="/month" class="px-3 py-2 rounded-lg transition {% if active_nav == 'month' %}bg-white/20{% else %}hover:bg-white/10{% endif %}">Månad</a>
         <a href="/categories" class="px-3 py-2 rounded-lg transition {% if active_nav == 'categories' %}bg-white/20{% else %}hover:bg-white/10{% endif %}">Kategorier</a>
         <a href="/loans" class="px-3 py-2 rounded-lg transition {% if active_nav == 'loans' %}bg-white/20{% else %}hover:bg-white/10{% endif %}">Spar &amp; Lån</a>
         <a href="/insights" class="px-3 py-2 rounded-lg transition {% if active_nav == 'insights' %}bg-white/20{% else %}hover:bg-white/10{% endif %}">Insikter</a>
@@ -58,7 +58,7 @@
           <span>Registrera</span>
           <span class="text-xs {% if active_nav == 'register' %}text-teal-600{% else %}text-slate-400{% endif %}">Alla fält</span>
         </a>
-        <a href="/month/{{ current_year }}/{{ current_month }}" class="flex items-center justify-between min-h-[48px] px-3 rounded-xl transition {% if active_nav == 'month' %}bg-teal-50 text-teal-800 font-semibold{% else %}text-slate-700 hover:bg-slate-50 font-medium{% endif %}">
+        <a href="/month" class="flex items-center justify-between min-h-[48px] px-3 rounded-xl transition {% if active_nav == 'month' %}bg-teal-50 text-teal-800 font-semibold{% else %}text-slate-700 hover:bg-slate-50 font-medium{% endif %}">
           <span>Månad</span>
           <span class="text-xs {% if active_nav == 'month' %}text-teal-600{% else %}text-slate-400{% endif %}">Avräkning</span>
         </a>
@@ -92,7 +92,6 @@
     </div>
     {% block content %}{% endblock %}
   </main>
-
   <script>
     (function () {
       const menuBtn = document.getElementById('mobile-menu-toggle');
