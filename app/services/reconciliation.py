@@ -8,7 +8,7 @@ from typing import Optional
 from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
 
-from app.models import BudgetEnvelope, Category, Settlement, Transaction
+from app.models import BudgetEnvelope, Category, Loan, SavingsAccount, Settlement, Transaction
 
 ZERO = Decimal("0.00")
 TWO = Decimal("2")
@@ -569,17 +569,143 @@ def calculate_monthly_reconciliation(
     )
 
 
+def _unique_category_name(session: Session, base_name: str, suffix: str) -> str:
+    candidate = base_name
+    counter = 1
+    while session.scalar(select(Category.id).where(Category.name == candidate)) is not None:
+        candidate = f"{base_name} ({suffix})" if counter == 1 else f"{base_name} ({suffix} {counter})"
+        counter += 1
+    return candidate
+
+
+def _ensure_savings_category(
+    session: Session,
+    account: SavingsAccount,
+    used_savings_cat_ids: set[int],
+) -> tuple[Optional[Category], bool]:
+    if account.category_id is not None:
+        return session.get(Category, account.category_id), False
+
+    existing = session.scalar(
+        select(Category).where(
+            Category.name == account.name,
+            Category.type == "allocation",
+        )
+    )
+    if existing is not None and existing.id not in used_savings_cat_ids:
+        account.category_id = existing.id
+        used_savings_cat_ids.add(existing.id)
+        return existing, True
+
+    cat_name = _unique_category_name(session, account.name, "Sparande")
+    new_cat = Category(
+        name=cat_name,
+        type="allocation",
+        cadence="fixed",
+        group_name="Sparande",
+        default_account="shared",
+        default_split="50/50",
+        default_amount=None,
+        is_active=True,
+    )
+    session.add(new_cat)
+    session.flush()
+    account.category_id = new_cat.id
+    used_savings_cat_ids.add(new_cat.id)
+    return new_cat, True
+
+
+def _ensure_loan_category(session: Session, loan: Loan) -> tuple[Optional[Category], bool]:
+    if loan.linked_category_id is not None:
+        return session.get(Category, loan.linked_category_id), False
+
+    base_name = f"Amortering – {loan.name}"
+    existing = session.scalar(
+        select(Category).where(
+            Category.name == base_name,
+            Category.type == "amortization",
+        )
+    )
+    if existing is not None:
+        loan.linked_category_id = existing.id
+        if existing.default_amount is None and loan.monthly_amortization is not None:
+            existing.default_amount = quantize_money(Decimal(loan.monthly_amortization))
+        return existing, True
+
+    cat_name = _unique_category_name(session, base_name, "Lån")
+    new_cat = Category(
+        name=cat_name,
+        type="amortization",
+        cadence="fixed",
+        group_name="Boende",
+        default_account="shared",
+        default_split="50/50",
+        default_amount=(
+            quantize_money(Decimal(loan.monthly_amortization))
+            if loan.monthly_amortization is not None
+            else None
+        ),
+        is_active=True,
+    )
+    session.add(new_cat)
+    session.flush()
+    loan.linked_category_id = new_cat.id
+    return new_cat, True
+
+
 def generate_fixed_monthly_transactions(
     session: Session,
     year: int,
     month: int,
 ) -> list[Transaction]:
-    """Genererar stående månadsposter för alla aktiva fixed-kategorier (idempotent)."""
+    """Genererar stående månadsposter för aktiva fixed-kategorier, sparkonton och lån (idempotent)."""
     start_date, end_date = month_date_range(year, month)
+    links_updated = False
+
+    # 1. Säkerställ att aktiva sparkonton och lån har kopplade kategorier och inkluderas automatiskt
+    all_savings = list(session.scalars(select(SavingsAccount).order_by(SavingsAccount.name)).all())
+    used_savings_cat_ids = {s.category_id for s in all_savings if s.category_id is not None}
+    active_savings_cat_ids: set[int] = set()
+    for acc in all_savings:
+        if acc.is_active:
+            cat, updated = _ensure_savings_category(session, acc, used_savings_cat_ids)
+            if updated:
+                links_updated = True
+            if cat is not None and cat.is_active:
+                active_savings_cat_ids.add(cat.id)
+    inactive_savings_cat_ids = {
+        s.category_id for s in all_savings if not s.is_active and s.category_id is not None
+    } - active_savings_cat_ids
+
+    all_loans = list(session.scalars(select(Loan).order_by(Loan.name)).all())
+    active_loan_cat_ids: set[int] = set()
+    loan_amount_by_cat_id: dict[int, Decimal] = {}
+    for loan in all_loans:
+        if loan.is_active:
+            cat, updated = _ensure_loan_category(session, loan)
+            if updated:
+                links_updated = True
+            if cat is not None and cat.is_active:
+                active_loan_cat_ids.add(cat.id)
+                if loan.monthly_amortization is not None:
+                    loan_amount_by_cat_id[cat.id] = quantize_money(
+                        loan_amount_by_cat_id.get(cat.id, ZERO) + Decimal(loan.monthly_amortization)
+                    )
+    inactive_loan_cat_ids = {
+        l.linked_category_id for l in all_loans if not l.is_active and l.linked_category_id is not None
+    } - active_loan_cat_ids
+
+    force_include_cat_ids = active_savings_cat_ids | active_loan_cat_ids
+    skip_inactive_linked_cat_ids = inactive_savings_cat_ids | inactive_loan_cat_ids
+
+    if force_include_cat_ids:
+        category_filter = (Category.cadence == "fixed") | (Category.id.in_(force_include_cat_ids))
+    else:
+        category_filter = Category.cadence == "fixed"
 
     fixed_categories = session.scalars(
         select(Category)
-        .where(Category.is_active.is_(True), Category.cadence == "fixed")
+        .where(Category.is_active.is_(True), category_filter)
         .order_by(Category.type.desc(), Category.group_name, Category.name)
     ).all()
 
@@ -595,11 +721,19 @@ def generate_fixed_monthly_transactions(
 
     created: list[Transaction] = []
     for cat in fixed_categories:
+        if cat.id in skip_inactive_linked_cat_ids:
+            continue
         if cat.id in already_generated_category_ids:
             continue
+        if cat.id in loan_amount_by_cat_id:
+            tx_amount = loan_amount_by_cat_id[cat.id]
+        elif cat.default_amount is not None:
+            tx_amount = quantize_money(cat.default_amount)
+        else:
+            tx_amount = ZERO
         tx = Transaction(
             date=start_date,
-            amount=quantize_money(cat.default_amount) if cat.default_amount is not None else ZERO,
+            amount=tx_amount,
             category_id=cat.id,
             account=cat.default_account,
             split_type=cat.default_split,
@@ -609,8 +743,36 @@ def generate_fixed_monthly_transactions(
         session.add(tx)
         created.append(tx)
 
-    if created:
+    if created or links_updated:
         session.commit()
         for tx in created:
             session.refresh(tx)
     return created
+
+
+def undo_generated_monthly_transactions(
+    session: Session,
+    year: int,
+    month: int,
+) -> int:
+    """Ångrar generering genom att ta bort alla is_generated-transaktioner för vald månad."""
+    start_date, end_date = month_date_range(year, month)
+
+    generated_txs = list(
+        session.scalars(
+            select(Transaction).where(
+                Transaction.date >= start_date,
+                Transaction.date <= end_date,
+                Transaction.is_generated.is_(True),
+            )
+        ).all()
+    )
+
+    if not generated_txs:
+        return 0
+
+    for tx in generated_txs:
+        session.delete(tx)
+    session.commit()
+    return len(generated_txs)
+

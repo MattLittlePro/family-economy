@@ -374,3 +374,284 @@ def test_sqlite_migration_rebuilds_old_v1_transactions_and_categories_constraint
     assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
     conn.close()
     eng.dispose()
+
+
+def test_undo_generated_monthly_posts_removes_only_generated_in_target_month(client, db_session):
+    rent = Category(
+        name="Hyra",
+        type="expense",
+        cadence="fixed",
+        group_name="Boende",
+        default_account="shared",
+        default_split="50/50",
+        default_amount=Decimal("12000.00"),
+    )
+    buffert = Category(
+        name="Buffert",
+        type="allocation",
+        cadence="fixed",
+        group_name="Sparande",
+        default_account="shared",
+        default_split="50/50",
+        default_amount=Decimal("3000.00"),
+    )
+    food = Category(
+        name="Mat",
+        type="expense",
+        cadence="variable",
+        group_name="Hushåll",
+        default_account="shared",
+        default_split="50/50",
+    )
+    db_session.add_all([rent, buffert, food])
+    db_session.flush()
+
+    manual_june = Transaction(
+        date="2026-06-15",
+        amount=Decimal("450.00"),
+        category_id=food.id,
+        account="shared",
+        split_type="50/50",
+        note="Manuell handling",
+        is_generated=False,
+    )
+    db_session.add(manual_june)
+    db_session.commit()
+
+    # Generera poster för både juni och juli
+    gen_june = client.post("/month/2026/6/generate-fixed", follow_redirects=False)
+    assert gen_june.status_code == 303
+    assert gen_june.headers["location"] == "/month/2026/6?generated=2"
+
+    gen_july = client.post("/month/2026/7/generate-fixed", follow_redirects=False)
+    assert gen_july.status_code == 303
+    assert gen_july.headers["location"] == "/month/2026/7?generated=2"
+
+    june_page = client.get("/month/2026/6?generated=2")
+    assert june_page.status_code == 200
+    assert "Ångra genererade poster (2)" in june_page.text
+    assert "/month/2026/6/undo-generated" in june_page.text
+
+    # Ångra genererade poster för juni
+    undo_resp = client.post("/month/2026/6/undo-generated", follow_redirects=False)
+    assert undo_resp.status_code == 303
+    assert undo_resp.headers["location"] == "/month/2026/6?undone=2"
+
+    june_after = client.get("/month/2026/6?undone=2")
+    assert june_after.status_code == 200
+    assert "Ångrade och tog bort" in june_after.text
+    assert "Ångra genererade poster" not in june_after.text
+
+    # Manuell junipost och julis genererade poster ska vara helt orörda
+    remaining = db_session.scalars(select(Transaction).order_by(Transaction.date)).all()
+    assert len(remaining) == 3
+    assert any(tx.id == manual_june.id and not tx.is_generated for tx in remaining)
+    assert sum(1 for tx in remaining if tx.date.startswith("2026-07-") and tx.is_generated) == 2
+
+    # Idempotent ångra när inga genererade poster finns kvar
+    undo_again = client.post("/month/2026/6/undo-generated", follow_redirects=False)
+    assert undo_again.status_code == 303
+    assert undo_again.headers["location"] == "/month/2026/6?undone=0"
+
+
+def test_sqlite_migration_fixes_bolam_typo_in_categories_and_loans(tmp_path):
+    from sqlalchemy.orm import sessionmaker
+    from app.database import create_db_engine, init_db
+    from app.models import Loan
+
+    db_file = tmp_path / "typo_bolam.db"
+    eng = create_db_engine(f"sqlite:///{db_file}")
+    init_db(eng, seed=False)
+    SL = sessionmaker(bind=eng, autoflush=False, autocommit=False, expire_on_commit=False)
+    with SL() as session:
+        c1 = Category(
+            name="bolåm",
+            type="amortization",
+            cadence="fixed",
+            group_name="bolåm",
+            default_account="shared",
+            default_split="50/50",
+        )
+        c2 = Category(
+            name="Amortering – bolåm",
+            type="amortization",
+            cadence="fixed",
+            group_name="Boende",
+            default_account="shared",
+            default_split="50/50",
+        )
+        loan = Loan(
+            name="Bolåm",
+            lender="Bank",
+            initial_amount=Decimal("2000000.00"),
+            interest_rate=Decimal("3.000"),
+            start_date="2025-01-01",
+        )
+        session.add_all([c1, c2, loan])
+        session.commit()
+
+    # Kör init_db igen (simulerar appstart)
+    init_db(eng, seed=False)
+    with SL() as session:
+        cat_names = sorted(session.scalars(select(Category.name)).all())
+        assert cat_names == ["Amortering – Bolån", "Bolån"]
+        cat_bolan = session.scalar(select(Category).where(Category.name == "Bolån"))
+        assert cat_bolan is not None
+        assert cat_bolan.group_name == "Bolån"
+        loan_fixed = session.scalar(select(Loan))
+        assert loan_fixed is not None
+        assert loan_fixed.name == "Bolån"
+
+    # Andra körningen ska vara helt idempotent
+    init_db(eng, seed=False)
+    eng.dispose()
+
+
+def test_generate_monthly_posts_auto_includes_savings_and_loans_and_allows_editing_amount(
+    client, db_session
+):
+    from app.models import Loan, SavingsAccount
+    from app.services.loans import get_loan_summary
+    from app.services.savings import create_savings_account, get_savings_summary
+
+    # 1. Aktivt lån utan kopplad kategori men med månadsamortering
+    active_loan = Loan(
+        name="Bolån",
+        lender="SBAB",
+        initial_amount=Decimal("2000000.00"),
+        interest_rate=Decimal("3.100"),
+        monthly_amortization=Decimal("3500.00"),
+        opening_amortized=Decimal("100000.00"),
+        linked_category_id=None,
+        start_date="2025-01-01",
+        is_active=True,
+    )
+    # 2. Avslutat lån med fast kategori -> ska INTE genereras
+    closed_loan_cat = Category(
+        name="Amortering – Gammalt lån",
+        type="amortization",
+        cadence="fixed",
+        group_name="Boende",
+        default_account="shared",
+        default_split="50/50",
+        default_amount=Decimal("1000.00"),
+    )
+    db_session.add_all([active_loan, closed_loan_cat])
+    db_session.flush()
+    closed_loan = Loan(
+        name="Gammalt lån",
+        lender="Bank",
+        initial_amount=Decimal("50000.00"),
+        interest_rate=Decimal("0.000"),
+        monthly_amortization=Decimal("1000.00"),
+        linked_category_id=closed_loan_cat.id,
+        start_date="2024-01-01",
+        is_active=False,
+    )
+    db_session.add(closed_loan)
+
+    # 3. Aktivt sparkonto med kopplad kategori & månadsspar
+    linked_savings = create_savings_account(
+        db_session,
+        name="Buffert",
+        starting_balance=Decimal("50000.00"),
+        starting_date="2026-06-01",
+        auto_create_category=True,
+        monthly_amount=Decimal("2500.00"),
+    )
+    # 4. Aktivt sparkonto utan kopplad kategori -> ska kopplas & genereras automatiskt
+    unlinked_savings = create_savings_account(
+        db_session,
+        name="Semesterkassa",
+        starting_balance=Decimal("10000.00"),
+        starting_date="2026-06-01",
+        auto_create_category=False,
+    )
+    # 5. Pausat sparkonto -> ska INTE genereras
+    paused_savings = create_savings_account(
+        db_session,
+        name="Pausat spar",
+        starting_balance=Decimal("5000.00"),
+        starting_date="2026-06-01",
+        auto_create_category=True,
+        monthly_amount=Decimal("1000.00"),
+    )
+    paused_savings.is_active = False
+    db_session.commit()
+
+    resp = client.post("/month/2026/6/generate-fixed", follow_redirects=False)
+    assert resp.status_code == 303
+    assert resp.headers["location"] == "/month/2026/6?generated=3"
+
+    db_session.refresh(active_loan)
+    db_session.refresh(unlinked_savings)
+    assert active_loan.linked_category_id is not None
+    assert unlinked_savings.category_id is not None
+
+    txs = db_session.scalars(select(Transaction)).all()
+    assert len(txs) == 3
+    by_cat_id = {tx.category_id: tx for tx in txs}
+    assert by_cat_id[active_loan.linked_category_id].amount == Decimal("3500.00")
+    assert by_cat_id[linked_savings.category_id].amount == Decimal("2500.00")
+    assert by_cat_id[unlinked_savings.category_id].amount == Decimal("0.00")
+    assert closed_loan_cat.id not in by_cat_id
+    assert paused_savings.category_id not in by_cat_id
+
+    # Kontrollera att låne- och sparkontosaldon uppdaterats automatiskt
+    assert get_loan_summary(active_loan, session=db_session).remaining_debt == Decimal("1896500.00")
+    assert get_savings_summary(db_session, linked_savings, reference_year=2026).current_balance == Decimal("52500.00")
+
+    # Kontrollera att månadsvyn visar "Ange belopp" för 0 kr-posten
+    month_page = client.get("/month/2026/6")
+    assert month_page.status_code == 200
+    assert "Ange belopp" in month_page.text
+
+    # Redigera beloppet på både lånets och sparkontots genererade månadsposter via HTMX
+    loan_tx = by_cat_id[active_loan.linked_category_id]
+    upd_loan_tx = client.post(
+        f"/transactions/{loan_tx.id}",
+        headers={"HX-Request": "true"},
+        data={
+            "date": loan_tx.date,
+            "amount": "4200",
+            "category_id": str(loan_tx.category_id),
+            "account": loan_tx.account,
+            "split_type": loan_tx.split_type,
+            "payment_method": "",
+            "note": loan_tx.note or "",
+            "source": "month",
+        },
+    )
+    assert upd_loan_tx.status_code == 200
+    assert upd_loan_tx.headers.get("HX-Refresh") == "true"
+
+    unlinked_tx = by_cat_id[unlinked_savings.category_id]
+    upd_sav_tx = client.post(
+        f"/transactions/{unlinked_tx.id}",
+        headers={"HX-Request": "true"},
+        data={
+            "date": unlinked_tx.date,
+            "amount": "1500",
+            "category_id": str(unlinked_tx.category_id),
+            "account": unlinked_tx.account,
+            "split_type": unlinked_tx.split_type,
+            "payment_method": "",
+            "note": unlinked_tx.note or "",
+            "source": "month",
+        },
+    )
+    assert upd_sav_tx.status_code == 200
+    assert upd_sav_tx.headers.get("HX-Refresh") == "true"
+
+    # Saldon på Spar & Lån speglar direkt de redigerade beloppen!
+    assert get_loan_summary(active_loan, session=db_session).remaining_debt == Decimal("1895800.00")
+    assert get_savings_summary(db_session, unlinked_savings, reference_year=2026).current_balance == Decimal("11500.00")
+
+    # Ångra genererade månadsposter återställer både lån och sparkonton!
+    undo_resp = client.post("/month/2026/6/undo-generated", follow_redirects=False)
+    assert undo_resp.status_code == 303
+    assert undo_resp.headers["location"] == "/month/2026/6?undone=3"
+    assert get_loan_summary(active_loan, session=db_session).remaining_debt == Decimal("1900000.00")
+    assert get_savings_summary(db_session, linked_savings, reference_year=2026).current_balance == Decimal("50000.00")
+    assert get_savings_summary(db_session, unlinked_savings, reference_year=2026).current_balance == Decimal("10000.00")
+

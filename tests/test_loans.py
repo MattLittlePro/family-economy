@@ -186,3 +186,38 @@ def test_loan_and_payment_full_crud(client, db_session):
     del_loan = client.post(f"/loans/{loan.id}/delete", follow_redirects=False)
     assert del_loan.status_code == 303
     assert db_session.get(Loan, loan.id) is None
+
+
+def test_update_loan_syncs_linked_category_name_and_monthly_amortization(client, db_session):
+    loan = create_loan(
+        db_session,
+        name="Bolåm",
+        lender="Bank",
+        initial_amount=Decimal("2000000.00"),
+        interest_rate=Decimal("3.000"),
+        start_date="2025-01-01",
+        monthly_amortization=Decimal("3000.00"),
+        auto_create_category=True,
+    )
+    assert loan.linked_category_id is not None
+
+    resp = client.post(
+        f"/loans/{loan.id}",
+        data={
+            "name": "Bolån",
+            "lender": "Bank",
+            "initial_amount": "2000000",
+            "interest_rate": "3.000",
+            "monthly_amortization": "3750",
+            "opening_amortized": "0",
+            "linked_category_id": str(loan.linked_category_id),
+            "start_date": "2025-01-01",
+        },
+        follow_redirects=False,
+    )
+    assert resp.status_code == 303
+    cat = db_session.get(Category, loan.linked_category_id)
+    assert cat is not None
+    assert cat.name == "Amortering – Bolån"
+    assert cat.default_amount == Decimal("3750.00")
+

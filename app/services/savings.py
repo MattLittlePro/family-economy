@@ -127,6 +127,8 @@ def create_savings_account(
         existing_cat = session.scalar(select(Category).where(Category.name == cleaned_name))
         if existing_cat is not None:
             linked_cat_id = existing_cat.id
+            if monthly_amount is not None:
+                existing_cat.default_amount = quantize_money(monthly_amount)
         else:
             new_cat = Category(
                 name=cleaned_name,
@@ -141,6 +143,10 @@ def create_savings_account(
             session.add(new_cat)
             session.flush()
             linked_cat_id = new_cat.id
+    elif linked_cat_id is not None and monthly_amount is not None:
+        existing_cat = session.get(Category, linked_cat_id)
+        if existing_cat is not None:
+            existing_cat.default_amount = quantize_money(monthly_amount)
 
     acc = SavingsAccount(
         name=cleaned_name,
@@ -168,6 +174,8 @@ def update_savings_account(
     desired_current_balance: Optional[Decimal] = None,
     target_amount: Optional[Decimal] = None,
     note: Optional[str] = None,
+    monthly_amount: Optional[Decimal] = None,
+    update_monthly_amount: bool = False,
 ) -> SavingsAccount:
     acc = session.get(SavingsAccount, account_id)
     if acc is None:
@@ -177,12 +185,30 @@ def update_savings_account(
     if not cleaned_name:
         raise ValueError("Namn på sparkonto får inte vara tomt.")
 
+    old_name = acc.name
     cleaned_date = starting_date.strip()
     acc.name = cleaned_name
     acc.category_id = category_id
     acc.starting_date = cleaned_date
     acc.target_amount = quantize_money(target_amount) if target_amount is not None else None
     acc.note = note.strip() if note else None
+
+    if acc.category_id is not None:
+        linked_cat = session.get(Category, acc.category_id)
+        if linked_cat is not None:
+            if update_monthly_amount:
+                linked_cat.default_amount = (
+                    quantize_money(monthly_amount) if monthly_amount is not None else None
+                )
+            if old_name != cleaned_name and linked_cat.name == old_name:
+                conflict = session.scalar(
+                    select(Category.id).where(
+                        Category.name == cleaned_name,
+                        Category.id != linked_cat.id,
+                    )
+                )
+                if conflict is None:
+                    linked_cat.name = cleaned_name
 
     if desired_current_balance is not None:
         contributed_total, _ = _contributed_for_category(

@@ -333,6 +333,54 @@ def _migrate_sqlite_schema(eng: Engine) -> None:
                 ],
             )
 
+    _fix_known_typos(eng, table_names)
+
+
+def _fix_bolam_typo(value: str) -> str:
+    if not value or "bolåm" not in value.lower():
+        return value
+    updated = value.replace("BOLÅM", "BOLÅN").replace("Bolåm", "Bolån")
+    if updated.strip() == "bolåm":
+        return updated.replace("bolåm", "Bolån")
+    updated = updated.replace("– bolåm", "– Bolån").replace("- bolåm", "- Bolån")
+    return updated.replace("bolåm", "bolån")
+
+
+def _fix_known_typos(eng: Engine, table_names: set[str]) -> None:
+    """Rättar stavfelet 'bolåm' -> 'Bolån' idempotent i befintlig databas."""
+    with eng.begin() as conn:
+        if "categories" in table_names:
+            rows = conn.execute(text("SELECT id, name, group_name FROM categories")).fetchall()
+            existing_names = {r[1] for r in rows}
+            for cat_id, cat_name, group_name in rows:
+                new_name = _fix_bolam_typo(cat_name)
+                new_group = _fix_bolam_typo(group_name)
+                if new_name != cat_name and new_name not in existing_names:
+                    conn.execute(
+                        text("UPDATE categories SET name = :new_name WHERE id = :id"),
+                        {"new_name": new_name, "id": cat_id},
+                    )
+                    existing_names.discard(cat_name)
+                    existing_names.add(new_name)
+                if new_group != group_name:
+                    conn.execute(
+                        text("UPDATE categories SET group_name = :new_group WHERE id = :id"),
+                        {"new_group": new_group, "id": cat_id},
+                    )
+
+        if "loans" in table_names:
+            loan_rows = conn.execute(text("SELECT id, name FROM loans")).fetchall()
+            existing_loan_names = {r[1] for r in loan_rows}
+            for loan_id, loan_name in loan_rows:
+                new_loan_name = _fix_bolam_typo(loan_name)
+                if new_loan_name != loan_name and new_loan_name not in existing_loan_names:
+                    conn.execute(
+                        text("UPDATE loans SET name = :new_name WHERE id = :id"),
+                        {"new_name": new_loan_name, "id": loan_id},
+                    )
+                    existing_loan_names.discard(loan_name)
+                    existing_loan_names.add(new_loan_name)
+
 
 def seed_defaults(session: Session) -> None:
     existing = session.scalar(select(Category.id).limit(1))

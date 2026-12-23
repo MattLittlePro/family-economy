@@ -155,6 +155,7 @@ def edit_savings(
     current_balance: str = Form(...),
     starting_date: str = Form(...),
     target_amount: str = Form(""),
+    monthly_amount: Optional[str] = Form(None),
     note: str = Form(""),
     db: Session = Depends(get_db),
 ):
@@ -162,6 +163,12 @@ def edit_savings(
         parsed_current = parse_decimal(current_balance, allow_negative=True)
         parsed_target = (
             parse_decimal(target_amount) if target_amount.strip() else None
+        )
+        update_monthly = monthly_amount is not None
+        parsed_monthly = (
+            parse_decimal(monthly_amount)
+            if (monthly_amount is not None and monthly_amount.strip())
+            else None
         )
         linked_cat_id = _parse_optional_int(category_id)
         update_savings_account(
@@ -173,6 +180,8 @@ def edit_savings(
             starting_date=starting_date,
             target_amount=parsed_target,
             note=note,
+            monthly_amount=parsed_monthly,
+            update_monthly_amount=update_monthly,
         )
     except ValueError as exc:
         return RedirectResponse(

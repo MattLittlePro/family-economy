@@ -150,6 +150,10 @@ def create_loan(
             default_amount=monthly_amortization,
         )
         cat_id = cat.id
+    elif cat_id is not None and monthly_amortization is not None:
+        existing_cat = session.get(Category, cat_id)
+        if existing_cat is not None and existing_cat.default_amount is None:
+            existing_cat.default_amount = quantize_money(monthly_amortization)
 
     loan = Loan(
         name=cleaned_name,
@@ -195,6 +199,7 @@ def update_loan(
     if monthly_amortization is not None and monthly_amortization < ZERO:
         raise ValueError("Månadsamortering får inte vara negativ.")
 
+    old_name = loan.name
     loan.name = name.strip()
     loan.lender = lender.strip()
     loan.initial_amount = quantize_money(initial_amount)
@@ -206,6 +211,37 @@ def update_loan(
         loan.opening_amortized = quantize_money(opening_amortized)
     loan.linked_category_id = linked_category_id
     loan.start_date = start_date.strip()
+
+    if loan.linked_category_id is not None:
+        linked_cat = session.get(Category, loan.linked_category_id)
+        if linked_cat is not None:
+            other_active_loan = session.scalar(
+                select(Loan.id).where(
+                    Loan.id != loan.id,
+                    Loan.is_active.is_(True),
+                    Loan.linked_category_id == loan.linked_category_id,
+                )
+            )
+            if other_active_loan is None:
+                linked_cat.default_amount = loan.monthly_amortization
+                if old_name != loan.name and linked_cat.name in (
+                    f"Amortering – {old_name}",
+                    old_name,
+                ):
+                    new_cat_name = (
+                        f"Amortering – {loan.name}"
+                        if linked_cat.name == f"Amortering – {old_name}"
+                        else loan.name
+                    )
+                    conflict = session.scalar(
+                        select(Category.id).where(
+                            Category.name == new_cat_name,
+                            Category.id != linked_cat.id,
+                        )
+                    )
+                    if conflict is None:
+                        linked_cat.name = new_cat_name
+
     session.commit()
     session.refresh(loan)
     return loan

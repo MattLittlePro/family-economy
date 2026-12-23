@@ -15,12 +15,23 @@
     </a>
   </div>
 
-  <form method="post" action="/month/{{ year }}/{{ month }}/generate-fixed">
-    <button type="submit"
-            class="min-h-[44px] px-4 rounded-xl bg-teal-700 text-white text-sm font-semibold hover:bg-teal-800 shadow-sm">
-      Generera månadens stående poster
-    </button>
-  </form>
+  <div class="flex flex-wrap items-center gap-2">
+    <form method="post" action="/month/{{ year }}/{{ month }}/generate-fixed">
+      <button type="submit"
+              class="min-h-[44px] px-4 rounded-xl bg-teal-700 text-white text-sm font-semibold hover:bg-teal-800 shadow-sm">
+        Generera månadens stående poster
+      </button>
+    </form>
+    {% if generated_tx_count > 0 %}
+    <form method="post" action="/month/{{ year }}/{{ month }}/undo-generated"
+          onsubmit="return confirm('Ångra och ta bort alla {{ generated_tx_count }} genererade stående poster för {{ month_name }} {{ year }}? Manuella transaktioner behålls.')">
+      <button type="submit"
+              class="min-h-[44px] px-4 rounded-xl border border-rose-300 bg-white text-rose-700 text-sm font-semibold hover:bg-rose-50 shadow-sm">
+        Ångra genererade poster ({{ generated_tx_count }})
+      </button>
+    </form>
+    {% endif %}
+  </div>
 </div>
 
 {% if error %}
@@ -30,11 +41,32 @@
 {% endif %}
 
 {% if generated_count is not none %}
-<div class="px-4 py-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-sm">
-  {% if generated_count > 0 %}
-    Skapade <strong>{{ generated_count }}</strong> stående månadsposter för {{ month_name }} {{ year }}.
+<div class="px-4 py-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-sm flex flex-wrap items-center justify-between gap-2">
+  <div>
+    {% if generated_count > 0 %}
+      Skapade <strong>{{ generated_count }}</strong> stående månadsposter för {{ month_name }} {{ year }}.
+    {% else %}
+      Alla aktiva stående poster var redan genererade för {{ month_name }} {{ year }}.
+    {% endif %}
+  </div>
+  {% if generated_count > 0 and generated_tx_count > 0 %}
+  <form method="post" action="/month/{{ year }}/{{ month }}/undo-generated"
+        {% if generated_tx_count > generated_count %}onsubmit="return confirm('Ta bort alla {{ generated_tx_count }} genererade stående poster för {{ month_name }} {{ year }}? Manuella transaktioner behålls.')"{% endif %}>
+    <button type="submit"
+            class="min-h-[36px] px-3 rounded-lg border border-emerald-300 bg-white text-emerald-900 text-xs font-semibold hover:bg-emerald-100">
+      Ångra
+    </button>
+  </form>
+  {% endif %}
+</div>
+{% endif %}
+
+{% if undone_count is not none %}
+<div class="px-4 py-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-sm">
+  {% if undone_count > 0 %}
+    Ångrade och tog bort <strong>{{ undone_count }}</strong> genererade stående poster för {{ month_name }} {{ year }}.
   {% else %}
-    Alla aktiva stående poster var redan genererade för {{ month_name }} {{ year }}.
+    Det fanns inga genererade stående poster att ångra för {{ month_name }} {{ year }}.
   {% endif %}
 </div>
 {% endif %}

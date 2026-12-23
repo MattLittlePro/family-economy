@@ -142,3 +142,34 @@ def test_savings_http_full_crud_and_auto_create_category(client, db_session):
     del_resp = client.post(f"/loans/savings/{acc.id}/delete", follow_redirects=False)
     assert del_resp.status_code == 303
     assert db_session.get(SavingsAccount, acc.id) is None
+
+
+def test_savings_edit_monthly_amount_syncs_linked_category(client, db_session):
+    acc = create_savings_account(
+        db_session,
+        name="Resekonto",
+        starting_balance=Decimal("5000.00"),
+        starting_date="2026-01-01",
+        auto_create_category=True,
+        monthly_amount=Decimal("800.00"),
+    )
+    assert acc.category_id is not None
+
+    resp = client.post(
+        f"/loans/savings/{acc.id}",
+        data={
+            "name": "Resekonto",
+            "category_id": str(acc.category_id),
+            "current_balance": "5000",
+            "starting_date": "2026-01-01",
+            "target_amount": "20000",
+            "monthly_amount": "1200",
+            "note": "",
+        },
+        follow_redirects=False,
+    )
+    assert resp.status_code == 303
+    cat = db_session.get(Category, acc.category_id)
+    assert cat is not None
+    assert cat.default_amount == Decimal("1200.00")
+
