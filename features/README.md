@@ -16,7 +16,7 @@ Every scenario is tagged with one of three status tags:
 
 | Feature File | Spec Area | Verified | Implemented | Not Implemented |
 | --- | --- | ---: | ---: | ---: |
-| `app_setup_and_session.feature` | Setup, PWA, DB, Session | 4 | 3 | 2 |
+| `app_setup_and_session.feature` | Setup, PWA, DB | 3 | 2 | 1 |
 | `categories.feature` | FR-1 Dynamic Categories & Envelopes | 2 | 5 | 0 |
 | `transactions.feature` | FR-2 Quick Registration, Payment Method & CRUD | 4 | 5 | 0 |
 | `monthly_reconciliation.feature` | FR-2 Fixed Posts & FR-3 Reconciliation & Envelopes | 4 | 5 | 0 |

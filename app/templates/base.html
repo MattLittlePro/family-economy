@@ -28,18 +28,6 @@
         <a href="/loans" class="px-3 py-2 rounded-lg transition {% if active_nav == 'loans' %}bg-white/20{% else %}hover:bg-white/10{% endif %}">Spar &amp; Lån</a>
         <a href="/insights" class="px-3 py-2 rounded-lg transition {% if active_nav == 'insights' %}bg-white/20{% else %}hover:bg-white/10{% endif %}">Insikter</a>
       </nav>
-
-      <form method="post" action="/set-user" class="flex items-center gap-1 bg-white/10 rounded-lg p-1">
-        <input type="hidden" name="next_url" value="{{ request.url.path }}{% if request.url.query %}?{{ request.url.query }}{% endif %}" />
-        <button type="submit" name="user" value="user_a"
-          class="min-h-[36px] px-2.5 rounded-md text-xs font-medium transition {% if active_user == 'user_a' %}bg-white text-teal-800 shadow-sm{% else %}text-white/90 hover:bg-white/10{% endif %}">
-          {{ settings.user_a_name }}
-        </button>
-        <button type="submit" name="user" value="user_b"
-          class="min-h-[36px] px-2.5 rounded-md text-xs font-medium transition {% if active_user == 'user_b' %}bg-white text-teal-800 shadow-sm{% else %}text-white/90 hover:bg-white/10{% endif %}">
-          {{ settings.user_b_name }}
-        </button>
-      </form>
     </div>
   </header>
 

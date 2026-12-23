@@ -58,12 +58,6 @@ class Settings(BaseSettings):
             "income": "Inkomst",
         }
 
-    def user_labels(self) -> dict[str, str]:
-        return {
-            "user_a": self.user_a_name,
-            "user_b": self.user_b_name,
-        }
-
 
 @lru_cache
 def get_settings() -> Settings:

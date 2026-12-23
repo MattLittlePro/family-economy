@@ -15,7 +15,7 @@ En självhostad, mobilanpassad webbapplikation (PWA) för att hantera hushållse
 
 ## 2. Användare & Grundprinciper
 - **Användare:** Två fasta användare i hushållet (`user_a` och `user_b`, visningsnamn konfigurerbara via miljövariabler, t.ex. `USER_A_NAME` och `USER_B_NAME`).
-- **Session:** Enkel användarväljare i sidhuvudet som sparas i cookie för att förvälja rätt konto i formulär (ingen tung auth krävs då appen körs bakom privat Tailnet).
+- **Åtkomst:** Ingen inloggning eller användarväljare krävs då appen körs bakom privat Tailnet; betalande konto och kostnadsfördelning väljs direkt per kategori/transaktion.
 - **Ekonomisk grundmodell:**
   - Hushållet delar gemensamma kostnader **50/50**.
   - Båda parter tilldelas **fickpengar** varje månad utöver gemensamt sparande.
@@ -202,7 +202,7 @@ hushallsekonomi/
 │   │   ├── manifest.json    # PWA-manifest
 │   │   └── icons/
 │   └── templates/
-│       ├── base.html        # Layout, nav, användarväljare, Tailwind & HTMX
+│       ├── base.html        # Layout, nav, Tailwind & HTMX
 │       ├── index.html
 │       ├── categories.html
 │       ├── monthly.html

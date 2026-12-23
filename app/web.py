@@ -54,24 +54,17 @@ templates.env.filters["sek_signed"] = format_sek_signed
 templates.env.filters["dec_input"] = format_decimal_input
 
 
-def get_active_user(request: Request) -> str:
-    cookie = request.cookies.get("active_user", "user_a")
-    return cookie if cookie in ("user_a", "user_b") else "user_a"
-
-
 def build_context(request: Request, *, active_nav: str = "", **extra: Any) -> dict[str, Any]:
     settings = get_settings()
     today = date.today()
     ctx: dict[str, Any] = {
         "request": request,
         "settings": settings,
-        "active_user": get_active_user(request),
         "active_nav": active_nav,
         "account_labels": settings.account_labels(),
         "split_labels": settings.split_labels(),
         "payment_method_labels": settings.payment_method_labels(),
         "category_type_labels": settings.category_type_labels(),
-        "user_labels": settings.user_labels(),
         "today": today.isoformat(),
         "current_year": today.year,
         "current_month": today.month,
