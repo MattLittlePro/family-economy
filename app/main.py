@@ -4,8 +4,8 @@ import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, Form, HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.database import init_db
@@ -58,18 +58,3 @@ async def unhandled_exception_handler(request: Request, exc: Exception):
 @app.get("/health")
 def health_check():
     return JSONResponse({"status": "ok"})
-
-
-@app.post("/set-user")
-def set_active_user(request: Request, user: str = Form(...), next_url: str = Form("/")):
-    chosen = user if user in ("user_a", "user_b") else "user_a"
-    safe_next = next_url if next_url.startswith("/") else "/"
-    response = RedirectResponse(url=safe_next, status_code=303)
-    response.set_cookie(
-        key="active_user",
-        value=chosen,
-        max_age=60 * 60 * 24 * 365,
-        httponly=True,
-        samesite="lax",
-    )
-    return response

@@ -14,7 +14,7 @@ from app.config import VALID_ACCOUNTS, VALID_PAYMENT_METHODS, VALID_SPLIT_TYPES
 from app.database import get_db
 from app.models import Category, Transaction
 from app.services.reconciliation import calculate_monthly_reconciliation, parse_decimal
-from app.web import build_context, get_active_user, templates
+from app.web import build_context, templates
 
 logger = logging.getLogger("hushallsekonomi")
 
@@ -83,8 +83,7 @@ def _htmx_recent_error(
 def index(request: Request, db: Session = Depends(get_db)):
     categories = _active_categories(db)
     selected_cat = categories[0] if categories else None
-    active_user = get_active_user(request)
-    default_account = selected_cat.default_account if selected_cat else active_user
+    default_account = selected_cat.default_account if selected_cat else "shared"
     default_split = selected_cat.default_split if selected_cat else "50/50"
     default_amount = selected_cat.default_amount if selected_cat else None
 
@@ -109,8 +108,7 @@ def category_defaults(
     db: Session = Depends(get_db),
 ):
     cat = db.get(Category, category_id)
-    active_user = get_active_user(request)
-    default_account = cat.default_account if cat else active_user
+    default_account = cat.default_account if cat else "shared"
     default_split = cat.default_split if cat else "50/50"
     default_amount = cat.default_amount if cat else None
 

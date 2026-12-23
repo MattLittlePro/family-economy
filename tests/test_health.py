@@ -24,17 +24,6 @@ def test_pwa_manifest_and_icon(client):
     assert icon_resp.status_code == 200
 
 
-def test_user_selector_cookie(client):
-    resp = client.post(
-        "/set-user",
-        data={"user": "user_b", "next_url": "/categories"},
-        follow_redirects=False,
-    )
-    assert resp.status_code == 303
-    assert resp.headers["location"] == "/categories"
-    assert resp.cookies.get("active_user") == "user_b"
-
-
 def test_sqlite_wal_mode_and_seed(tmp_path: Path):
     db_file = tmp_path / "test_economy.db"
     eng = create_db_engine(f"sqlite:///{db_file}")
