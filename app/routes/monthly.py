@@ -6,7 +6,7 @@ from urllib.parse import quote_plus
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.config import VALID_ACCOUNTS, VALID_PAYMENT_METHODS
@@ -18,6 +18,7 @@ from app.services.reconciliation import (
     generate_fixed_monthly_transactions,
     month_date_range,
     parse_decimal,
+    undo_generated_monthly_transactions,
 )
 from app.web import build_context, templates
 
@@ -43,6 +44,7 @@ def monthly_view(
     month: int,
     allowance: Optional[str] = Query(None),
     generated: Optional[int] = Query(None),
+    undone: Optional[int] = Query(None),
     payment_method: Optional[str] = Query(None),
     account: Optional[str] = Query(None),
     edit_settlement_id: Optional[int] = Query(None),
@@ -61,6 +63,17 @@ def monthly_view(
 
     rec = calculate_monthly_reconciliation(db, year, month, allowance_override=allowance_override)
     start_date, end_date = month_date_range(year, month)
+
+    generated_tx_count = int(
+        db.scalar(
+            select(func.count(Transaction.id)).where(
+                Transaction.date >= start_date,
+                Transaction.date <= end_date,
+                Transaction.is_generated.is_(True),
+            )
+        )
+        or 0
+    )
 
     tx_stmt = (
         select(Transaction)
@@ -112,6 +125,8 @@ def monthly_view(
         rec=rec,
         allowance_input=allowance or "",
         generated_count=generated,
+        undone_count=undone,
+        generated_tx_count=generated_tx_count,
         transactions=txs,
         payment_method_filter=pm_filter,
         account_filter=acc_filter,
@@ -129,11 +144,26 @@ def generate_fixed_posts(
     month: int,
     db: Session = Depends(get_db),
 ):
-    if not (1 <= month <= 12):
+    if not (1 <= month <= 12) or not (2000 <= year <= 2100):
         raise HTTPException(status_code=400, detail="Ogiltig månad.")
     created = generate_fixed_monthly_transactions(db, year, month)
     return RedirectResponse(
         url=f"/month/{year}/{month}?generated={len(created)}",
+        status_code=303,
+    )
+
+
+@router.post("/{year}/{month}/undo-generated", response_class=RedirectResponse)
+def undo_generated_posts(
+    year: int,
+    month: int,
+    db: Session = Depends(get_db),
+):
+    if not (1 <= month <= 12) or not (2000 <= year <= 2100):
+        raise HTTPException(status_code=400, detail="Ogiltig månad.")
+    deleted_count = undo_generated_monthly_transactions(db, year, month)
+    return RedirectResponse(
+        url=f"/month/{year}/{month}?undone={deleted_count}",
         status_code=303,
     )
 

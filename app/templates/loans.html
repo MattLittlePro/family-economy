@@ -106,14 +106,14 @@
                placeholder="t.ex. 100000"
                class="w-full min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm" />
       </div>
-      {% if not editing_savings %}
       <div>
-        <label class="block text-xs font-medium text-slate-600 mb-1">Månadsspar (om ny kat.)</label>
-        <input type="text" inputmode="decimal" name="monthly_amount" placeholder="t.ex. 300"
+        <label class="block text-xs font-medium text-slate-600 mb-1">Månadsspar (kr)</label>
+        <input type="text" inputmode="decimal" name="monthly_amount"
+               value="{{ editing_savings.category.default_amount|dec_input if editing_savings and editing_savings.category and editing_savings.category.default_amount is not none else '' }}"
+               placeholder="t.ex. 300"
                class="w-full min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm" />
       </div>
-      {% endif %}
-      <div class="{% if editing_savings %}sm:col-span-4{% else %}sm:col-span-3{% endif %}">
+      <div class="sm:col-span-3">
         <label class="block text-xs font-medium text-slate-600 mb-1">Anteckning (valfritt)</label>
         <input type="text" name="note" value="{{ editing_savings.note or '' if editing_savings else '' }}"
                placeholder="t.ex. Sparkonto / ISK"
@@ -161,6 +161,7 @@
           </h3>
           <p class="text-xs text-slate-500">
             {% if ss.account.category %}Kopplad kategori: <strong>{{ ss.account.category.name }}</strong>{% else %}Ingen kopplad kategori{% endif %}
+            {% if ss.account.category and ss.account.category.default_amount is not none %} · Månadsspar: <strong>{{ ss.account.category.default_amount|sek }}</strong>{% endif %}
             · fr.o.m. {{ ss.account.starting_date }}
             {% if ss.account.note %} · {{ ss.account.note }}{% endif %}
           </p>

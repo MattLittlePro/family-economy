@@ -15,7 +15,7 @@
         </option>
         {% endfor %}
       </select>
-      <input type="text" inputmode="decimal" name="amount" value="{{ tx.amount|dec_input }}" required
+      <input type="text" inputmode="decimal" name="amount" value="{{ tx.amount|dec_input }}" required autofocus
              placeholder="Belopp"
              class="min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm" />
     </div>
