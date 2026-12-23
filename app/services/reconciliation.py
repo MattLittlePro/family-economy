@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import calendar
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from typing import Optional
@@ -9,6 +8,15 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
 
 from app.models import BudgetEnvelope, Category, Loan, SavingsAccount, Settlement, Transaction
+from app.services.periods import (
+    month_date_range,
+    settlement_in_period_clause,
+    settlement_up_to_period_clause,
+    shift_month as _shift_month,
+    tx_between_periods_clause,
+    tx_in_period_clause,
+    tx_up_to_period_clause,
+)
 
 ZERO = Decimal("0.00")
 TWO = Decimal("2")
@@ -40,16 +48,6 @@ def parse_decimal(
     if not allow_negative and val < ZERO:
         raise ValueError("Beloppet får inte vara negativt.")
     return val
-
-
-def month_date_range(year: int, month: int) -> tuple[str, str]:
-    last_day = calendar.monthrange(year, month)[1]
-    return f"{year:04d}-{month:02d}-01", f"{year:04d}-{month:02d}-{last_day:02d}"
-
-
-def _shift_month(year: int, month: int, delta: int) -> tuple[int, int]:
-    idx = (year * 12 + (month - 1)) + delta
-    return divmod(idx, 12)[0], divmod(idx, 12)[1] + 1
 
 
 @dataclass(frozen=True)
@@ -114,6 +112,8 @@ class MonthlyReconciliation:
     shared_expenses_from_shared: Decimal
     outlay_a: Decimal
     outlay_b: Decimal
+    settled_outlay_a: Decimal
+    settled_outlay_b: Decimal
 
     personal_a_total: Decimal
     personal_b_total: Decimal
@@ -177,7 +177,6 @@ def _calculate_envelope_summary(
     opening_bal = quantize_money(Decimal(envelope.opening_balance))
 
     if months_elapsed > 0:
-        open_start = f"{open_y:04d}-{open_m:02d}-01"
         hist_txs = session.scalars(
             select(Transaction)
             .join(Transaction.category)
@@ -185,8 +184,7 @@ def _calculate_envelope_summary(
                 Category.type == "expense",
                 Category.group_name == envelope.group_name,
                 Transaction.split_type == "50/50",
-                Transaction.date >= open_start,
-                Transaction.date <= end_date,
+                tx_between_periods_clause(open_y, open_m, year, month),
             )
         ).all()
         hist_actual = sum((Decimal(t.amount) for t in hist_txs), ZERO)
@@ -198,7 +196,6 @@ def _calculate_envelope_summary(
 
     roll_months = min(12, max(1, months_elapsed)) if months_elapsed > 0 else 1
     r_start_y, r_start_m = _shift_month(year, month, -(roll_months - 1))
-    roll_start = f"{r_start_y:04d}-{r_start_m:02d}-01"
     roll_txs = session.scalars(
         select(Transaction)
         .join(Transaction.category)
@@ -206,8 +203,7 @@ def _calculate_envelope_summary(
             Category.type == "expense",
             Category.group_name == envelope.group_name,
             Transaction.split_type == "50/50",
-            Transaction.date >= roll_start,
-            Transaction.date <= end_date,
+            tx_between_periods_clause(r_start_y, r_start_m, year, month),
         )
     ).all()
     roll_total = sum((Decimal(t.amount) for t in roll_txs), ZERO)
@@ -236,11 +232,11 @@ def calculate_monthly_reconciliation(
     txs = session.scalars(
         select(Transaction)
         .options(joinedload(Transaction.category))
-        .where(Transaction.date >= start_date, Transaction.date <= end_date)
+        .where(tx_in_period_clause(year, month))
     ).all()
 
     settlements = session.scalars(
-        select(Settlement).where(Settlement.date >= start_date, Settlement.date <= end_date)
+        select(Settlement).where(settlement_in_period_clause(year, month))
     ).all()
 
     active_envelopes = list(
@@ -273,6 +269,8 @@ def calculate_monthly_reconciliation(
 
     outlay_a = ZERO
     outlay_b = ZERO
+    settled_outlay_a = ZERO
+    settled_outlay_b = ZERO
 
     personal_a_total = ZERO
     personal_b_total = ZERO
@@ -290,10 +288,11 @@ def calculate_monthly_reconciliation(
             continue
 
         if tx.split_type == "pocket_50/50":
-            if tx.account == "user_a":
-                pocket_month_a += amt
-            elif tx.account == "user_b":
-                pocket_month_b += amt
+            if not tx.is_reimbursed:
+                if tx.account == "user_a":
+                    pocket_month_a += amt
+                elif tx.account == "user_b":
+                    pocket_month_b += amt
             continue
 
         if cat.type == "income":
@@ -311,18 +310,34 @@ def calculate_monthly_reconciliation(
                 if tx.account == "shared":
                     allocations_from_shared += amt
                 elif tx.account == "user_a":
-                    outlay_a += amt
+                    if tx.is_reimbursed:
+                        settled_outlay_a += amt
+                        allocations_from_shared += amt
+                    else:
+                        outlay_a += amt
                 elif tx.account == "user_b":
-                    outlay_b += amt
+                    if tx.is_reimbursed:
+                        settled_outlay_b += amt
+                        allocations_from_shared += amt
+                    else:
+                        outlay_b += amt
         elif cat.type == "amortization":
             if tx.split_type == "50/50":
                 amortizations_total += amt
                 if tx.account == "shared":
                     amortizations_from_shared += amt
                 elif tx.account == "user_a":
-                    outlay_a += amt
+                    if tx.is_reimbursed:
+                        settled_outlay_a += amt
+                        amortizations_from_shared += amt
+                    else:
+                        outlay_a += amt
                 elif tx.account == "user_b":
-                    outlay_b += amt
+                    if tx.is_reimbursed:
+                        settled_outlay_b += amt
+                        amortizations_from_shared += amt
+                    else:
+                        outlay_b += amt
         else:
             if cat.cadence == "fixed":
                 fixed_expenses += amt
@@ -334,30 +349,38 @@ def calculate_monthly_reconciliation(
                 env = envelope_by_group.get(cat.group_name)
                 if env is not None:
                     envelope_actual_by_group[cat.group_name] += amt
-                    if tx.account == "shared":
+                    if tx.account == "shared" or tx.is_reimbursed:
                         shared_expenses_from_shared += amt
                         if not env.direct_debit:
                             shared_expenses_from_shared_non_dd += amt
+                        if tx.account == "user_a":
+                            settled_outlay_a += amt
+                        elif tx.account == "user_b":
+                            settled_outlay_b += amt
                     elif tx.account == "user_a":
                         outlay_a += amt
                     elif tx.account == "user_b":
                         outlay_b += amt
                 else:
                     non_envelope_shared_expenses += amt
-                    if tx.account == "shared":
+                    if tx.account == "shared" or tx.is_reimbursed:
                         shared_expenses_from_shared += amt
                         shared_expenses_from_shared_non_dd += amt
+                        if tx.account == "user_a":
+                            settled_outlay_a += amt
+                        elif tx.account == "user_b":
+                            settled_outlay_b += amt
                     elif tx.account == "user_a":
                         outlay_a += amt
                     elif tx.account == "user_b":
                         outlay_b += amt
             elif tx.split_type == "100_a":
                 personal_a_total += amt
-                if tx.account == "shared":
+                if tx.account == "shared" and not tx.is_reimbursed:
                     personal_a_from_shared += amt
             elif tx.split_type == "100_b":
                 personal_b_total += amt
-                if tx.account == "shared":
+                if tx.account == "shared" and not tx.is_reimbursed:
                     personal_b_from_shared += amt
 
     envelope_summaries: list[EnvelopeMonthSummary] = [
@@ -458,9 +481,10 @@ def calculate_monthly_reconciliation(
 
     pocket_txs = session.scalars(
         select(Transaction).where(
-            Transaction.date <= end_date,
+            tx_up_to_period_clause(year, month),
             Transaction.split_type.in_(("pocket_50/50", "100_a", "100_b")),
             Transaction.account.in_(("user_a", "user_b")),
+            Transaction.is_reimbursed.is_(False),
         )
     ).all()
     cum_pocket_a = ZERO
@@ -481,7 +505,7 @@ def calculate_monthly_reconciliation(
 
     ab_settlements = session.scalars(
         select(Settlement).where(
-            Settlement.date <= end_date,
+            settlement_up_to_period_clause(year, month),
             Settlement.from_user.in_(("user_a", "user_b")),
             Settlement.to_user.in_(("user_a", "user_b")),
         )
@@ -545,6 +569,8 @@ def calculate_monthly_reconciliation(
         shared_expenses_from_shared=quantize_money(shared_expenses_from_shared),
         outlay_a=quantize_money(outlay_a),
         outlay_b=quantize_money(outlay_b),
+        settled_outlay_a=quantize_money(settled_outlay_a),
+        settled_outlay_b=quantize_money(settled_outlay_b),
         personal_a_total=quantize_money(personal_a_total),
         personal_b_total=quantize_money(personal_b_total),
         personal_a_from_shared=quantize_money(personal_a_from_shared),
@@ -712,8 +738,7 @@ def generate_fixed_monthly_transactions(
     already_generated_category_ids = set(
         session.scalars(
             select(Transaction.category_id).where(
-                Transaction.date >= start_date,
-                Transaction.date <= end_date,
+                tx_in_period_clause(year, month),
                 Transaction.is_generated.is_(True),
             )
         ).all()
@@ -739,6 +764,8 @@ def generate_fixed_monthly_transactions(
             split_type=cat.default_split,
             note="Stående månadspost",
             is_generated=True,
+            budget_year=year,
+            budget_month=month,
         )
         session.add(tx)
         created.append(tx)
@@ -755,14 +782,11 @@ def undo_generated_monthly_transactions(
     year: int,
     month: int,
 ) -> int:
-    """Ångrar generering genom att ta bort alla is_generated-transaktioner för vald månad."""
-    start_date, end_date = month_date_range(year, month)
-
+    """Ångrar generering genom att ta bort alla is_generated-transaktioner för vald budgetperiod."""
     generated_txs = list(
         session.scalars(
             select(Transaction).where(
-                Transaction.date >= start_date,
-                Transaction.date <= end_date,
+                tx_in_period_clause(year, month),
                 Transaction.is_generated.is_(True),
             )
         ).all()

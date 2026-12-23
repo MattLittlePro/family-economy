@@ -655,3 +655,60 @@ def test_generate_monthly_posts_auto_includes_savings_and_loans_and_allows_editi
     assert get_savings_summary(db_session, linked_savings, reference_year=2026).current_balance == Decimal("50000.00")
     assert get_savings_summary(db_session, unlinked_savings, reference_year=2026).current_balance == Decimal("10000.00")
 
+
+def test_edit_transaction_can_move_between_budget_periods_and_keep_settled_flag(client, db_session):
+    cat = Category(
+        name="Mat",
+        type="expense",
+        cadence="variable",
+        group_name="Hushåll",
+        default_account="user_a",
+        default_split="50/50",
+    )
+    db_session.add(cat)
+    db_session.commit()
+
+    tx = Transaction(
+        date="2026-12-23",
+        amount=Decimal("600.00"),
+        category_id=cat.id,
+        account="user_a",
+        split_type="50/50",
+        budget_year=2026,
+        budget_month=12,
+        is_reimbursed=False,
+    )
+    db_session.add(tx)
+    db_session.commit()
+
+    edit_html = client.get(f"/transactions/{tx.id}/edit?source=month")
+    assert edit_html.status_code == 200
+    assert 'name="budget_period"' in edit_html.text
+    assert 'name="is_reimbursed"' in edit_html.text
+
+    upd = client.post(
+        f"/transactions/{tx.id}",
+        headers={"HX-Request": "true"},
+        data={
+            "date": "2026-12-23",
+            "budget_period": "2027-01",
+            "amount": "650",
+            "category_id": str(cat.id),
+            "account": "user_a",
+            "split_type": "50/50",
+            "payment_method": "",
+            "is_reimbursed": "1",
+            "note": "Flyttad till januari",
+            "source": "month",
+        },
+    )
+    assert upd.status_code == 200
+    assert upd.headers.get("HX-Refresh") == "true"
+
+    db_session.refresh(tx)
+    assert tx.budget_year == 2027
+    assert tx.budget_month == 1
+    assert tx.amount == Decimal("650.00")
+    assert tx.is_reimbursed is True
+
+

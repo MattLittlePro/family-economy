@@ -237,6 +237,16 @@ def _migrate_sqlite_schema(eng: Engine) -> None:
                 conn.execute(
                     text("ALTER TABLE transactions ADD COLUMN is_reimbursed BOOLEAN NOT NULL DEFAULT 0")
                 )
+            if "budget_year" not in existing_cols:
+                conn.execute(text("ALTER TABLE transactions ADD COLUMN budget_year INTEGER"))
+            if "budget_month" not in existing_cols:
+                conn.execute(text("ALTER TABLE transactions ADD COLUMN budget_month INTEGER"))
+            conn.execute(
+                text(
+                    "CREATE INDEX IF NOT EXISTS idx_transactions_budget_period "
+                    "ON transactions (budget_year, budget_month)"
+                )
+            )
 
         with eng.connect() as conn:
             tx_sql = conn.execute(
@@ -258,6 +268,8 @@ def _migrate_sqlite_schema(eng: Engine) -> None:
                         is_reimbursed BOOLEAN NOT NULL DEFAULT 0,
                         note TEXT,
                         is_generated BOOLEAN NOT NULL DEFAULT 0,
+                        budget_year INTEGER,
+                        budget_month INTEGER,
                         created_at VARCHAR(32) NOT NULL,
                         CONSTRAINT ck_transactions_amount CHECK (amount >= 0),
                         CONSTRAINT ck_transactions_account CHECK (account IN ('shared', 'user_a', 'user_b')),
@@ -267,16 +279,25 @@ def _migrate_sqlite_schema(eng: Engine) -> None:
                     """,
                     """
                     INSERT INTO transactions_new
-                        (id, date, amount, category_id, account, split_type, payment_method, is_reimbursed, note, is_generated, created_at)
-                    SELECT id, date, amount, category_id, account, split_type, payment_method, is_reimbursed, note, is_generated, created_at
+                        (id, date, amount, category_id, account, split_type, payment_method, is_reimbursed, note, is_generated, budget_year, budget_month, created_at)
+                    SELECT id, date, amount, category_id, account, split_type, payment_method, is_reimbursed, note, is_generated, budget_year, budget_month, created_at
                     FROM transactions
                     """,
                     "DROP TABLE transactions;",
                     "ALTER TABLE transactions_new RENAME TO transactions;",
                     "CREATE INDEX IF NOT EXISTS idx_transactions_date ON transactions (date);",
                     "CREATE INDEX IF NOT EXISTS idx_transactions_category ON transactions (category_id);",
+                    "CREATE INDEX IF NOT EXISTS idx_transactions_budget_period ON transactions (budget_year, budget_month);",
                 ],
             )
+
+    if "settlements" in table_names:
+        settlement_cols = {c["name"] for c in insp.get_columns("settlements")}
+        with eng.begin() as conn:
+            if "budget_year" not in settlement_cols:
+                conn.execute(text("ALTER TABLE settlements ADD COLUMN budget_year INTEGER"))
+            if "budget_month" not in settlement_cols:
+                conn.execute(text("ALTER TABLE settlements ADD COLUMN budget_month INTEGER"))
 
     if "loans" in table_names:
         loan_cols = {c["name"] for c in insp.get_columns("loans")}

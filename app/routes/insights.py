@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.services.insights import calculate_insights
 from app.services.loans import list_loan_summaries
+from app.services.periods import get_active_budget_period
 from app.services.savings import list_savings_summaries
 from app.web import build_context, templates
 
@@ -27,11 +28,11 @@ def insights_view(
     quarter: Optional[int] = Query(None),
     db: Session = Depends(get_db),
 ):
-    today = date.today()
+    active_y, active_m = get_active_budget_period(db)
     p_type = period if period in ("month", "quarter", "year") else "month"
-    y = year or today.year
-    m = month if (month and 1 <= month <= 12) else today.month
-    q = quarter if (quarter and 1 <= quarter <= 4) else ((today.month - 1) // 3 + 1)
+    y = year or active_y
+    m = month if (month and 1 <= month <= 12) else active_m
+    q = quarter if (quarter and 1 <= quarter <= 4) else ((active_m - 1) // 3 + 1)
 
     report = calculate_insights(db, period_type=p_type, year=y, month=m, quarter=q)
     savings_summaries = list_savings_summaries(db, include_inactive=False, reference_year=y)
@@ -75,7 +76,7 @@ def insights_view(
         },
     }
 
-    years = list(range(today.year - 3, today.year + 2))
+    years = list(range(active_y - 3, active_y + 2))
     ctx = build_context(
         request,
         active_nav="insights",

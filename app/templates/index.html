@@ -47,7 +47,19 @@
 
     {% include "partials/category_defaults.html" %}
 
-    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+    <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
+      <div>
+        <label for="budget_period" class="block text-xs font-medium text-slate-600 mb-1">Budgetperiod</label>
+        <select id="budget_period" name="budget_period"
+                class="w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm focus:border-teal-600 focus:outline-none">
+          {% for opt in selectable_periods %}
+          <option value="{{ opt.value }}" {% if opt.value == active_period_value %}selected{% endif %}>
+            {{ swedish_months[opt.month] }} {{ opt.year }}{% if opt.is_active %} (aktiv){% elif opt.is_closed %} (avslutad){% endif %}
+          </option>
+          {% endfor %}
+        </select>
+      </div>
+
       <div>
         <label for="payment_method" class="block text-xs font-medium text-slate-600 mb-1">Betalsätt (valfritt)</label>
         <select id="payment_method" name="payment_method"

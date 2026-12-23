@@ -321,3 +321,238 @@ def test_amortization_reduces_allowance_and_preserves_zero_reconciliation_check(
     assert rec.allowance_per_person == Decimal("10000.00")
     assert rec.shared_account_bills == Decimal("30000.00")
     assert rec.reconciliation_check == Decimal("0.00")
+
+
+def test_manual_budget_period_close_starts_next_period_and_routes_new_outlays(client, db_session):
+    from app.services.insights import calculate_insights
+    from app.services.periods import get_active_budget_period
+
+    salary, housing, car, _ = _make_base_categories(db_session)
+
+    # 1. December 2026 har befintliga räkningar t.o.m. 2026-12-23
+    db_session.add_all(
+        [
+            Transaction(
+                date="2026-12-22",
+                amount=Decimal("50000.00"),
+                category_id=salary.id,
+                account="shared",
+                split_type="50/50",
+            ),
+            Transaction(
+                date="2026-12-23",
+                amount=Decimal("30000.00"),
+                category_id=housing.id,
+                account="shared",
+                split_type="50/50",
+                note="Julräkningar",
+            ),
+        ]
+    )
+    db_session.commit()
+
+    # 2. Användaren avslutar budgetperiod December 2026 den 2026-12-23
+    close_resp = client.post(
+        "/month/2026/12/close-period",
+        data={"closed_date": "2026-12-23"},
+        follow_redirects=False,
+    )
+    assert close_resp.status_code == 303
+    assert close_resp.headers["location"] == "/month/2027/1?closed_from=2026-12"
+
+    # Aktiv budgetperiod ska nu automatiskt vara Januari 2027!
+    assert get_active_budget_period(db_session) == (2027, 1)
+
+    # /month ska automatiskt skicka vidare till /month/2027/1
+    redir = client.get("/month", follow_redirects=False)
+    assert redir.status_code == 302
+    assert redir.headers["location"] == "/month/2027/1"
+
+    # Startsidan ska förvälja Januari 2027 som aktiv budgetperiod
+    home = client.get("/")
+    assert home.status_code == 200
+    assert 'value="2027-01" selected' in home.text
+
+    # 3. Nytt utlägg senare samma dag (2026-12-23) med formulärets valda aktiva period (2027-01)
+    same_day_resp = client.post(
+        "/transactions",
+        headers={"HX-Request": "true"},
+        data={
+            "date": "2026-12-23",
+            "amount": "800",
+            "category_id": str(car.id),
+            "account": "user_a",
+            "split_type": "50/50",
+            "budget_period": "2027-01",
+            "note": "Julhandel efter stängning",
+        },
+    )
+    assert same_day_resp.status_code == 200
+    assert "Period: Jan 2027" in same_day_resp.text
+
+    # 4. Nytt utlägg 2026-12-24 utan explicit budget_period -> härleds automatiskt till Januari 2027
+    next_day_resp = client.post(
+        "/transactions",
+        data={
+            "date": "2026-12-24",
+            "amount": "1200",
+            "category_id": str(car.id),
+            "account": "shared",
+            "split_type": "50/50",
+            "note": "Julafton",
+        },
+        follow_redirects=False,
+    )
+    assert next_day_resp.status_code == 303
+
+    # December 2026 ska fortfarande ha exakt 30 000 kr i utgifter (opåverkad!)
+    dec_rec = calculate_monthly_reconciliation(db_session, 2026, 12)
+    assert dec_rec.total_income == Decimal("50000.00")
+    assert dec_rec.total_expenses == Decimal("30000.00")
+    assert dec_rec.reconciliation_check == Decimal("0.00")
+
+    # Januari 2027 ska ha båda nya utläggen (800 + 1200 = 2000 kr)
+    jan_rec = calculate_monthly_reconciliation(db_session, 2027, 1)
+    assert jan_rec.total_expenses == Decimal("2000.00")
+    assert jan_rec.outlay_a == Decimal("800.00")
+
+    # Insikter för Januari 2027 ska också inkludera de 2 000 kr (och inte December 2026)
+    dec_ins = calculate_insights(db_session, period_type="month", year=2026, month=12)
+    jan_ins = calculate_insights(db_session, period_type="month", year=2027, month=1)
+    assert dec_ins.total_expenses == Decimal("30000.00")
+    assert jan_ins.total_expenses == Decimal("2000.00")
+
+    # Stängd vy visar "Avslutad" och "Återöppna period"
+    dec_page = client.get("/month/2026/12")
+    assert dec_page.status_code == 200
+    assert "Avslutad 2026-12-23" in dec_page.text
+    assert "Återöppna period" in dec_page.text
+
+    # 5. Återöppna period fungerar (och behåller januari-transaktioner i januari)
+    reopen_resp = client.post("/month/2026/12/reopen-period", follow_redirects=False)
+    assert reopen_resp.status_code == 303
+    assert reopen_resp.headers["location"] == "/month/2026/12?reopened=1"
+    jan_after_reopen = calculate_monthly_reconciliation(db_session, 2027, 1)
+    assert jan_after_reopen.total_expenses == Decimal("2000.00")
+
+
+def test_reopen_budget_period_returns_active_when_next_period_is_empty(client, db_session):
+    from app.services.periods import get_active_budget_period
+
+    client.post(
+        "/month/2026/12/close-period",
+        data={"closed_date": "2026-12-23"},
+        follow_redirects=False,
+    )
+    assert get_active_budget_period(db_session) == (2027, 1)
+
+    client.post("/month/2026/12/reopen-period", follow_redirects=False)
+    assert get_active_budget_period(db_session) == (2026, 12)
+
+
+def test_settle_private_outlay_checkbox_updates_transfers_and_keeps_zero_check(client, db_session):
+    salary, housing, car, _ = _make_base_categories(db_session)
+    pocket = Category(
+        name="Fickpengar utlägg",
+        type="expense",
+        cadence="variable",
+        group_name="Fickpengar",
+        default_account="user_a",
+        default_split="pocket_50/50",
+    )
+    db_session.add(pocket)
+    db_session.flush()
+
+    outlay_tx = Transaction(
+        date="2026-08-10",
+        amount=Decimal("1250.00"),
+        category_id=car.id,
+        account="user_a",
+        split_type="50/50",
+        note="Bilservice utlägg",
+    )
+    pocket_tx = Transaction(
+        date="2026-08-12",
+        amount=Decimal("300.00"),
+        category_id=pocket.id,
+        account="user_a",
+        split_type="pocket_50/50",
+        note="Pizza",
+    )
+    db_session.add_all(
+        [
+            Transaction(
+                date="2026-08-25",
+                amount=Decimal("50000.00"),
+                category_id=salary.id,
+                account="shared",
+                split_type="50/50",
+            ),
+            Transaction(
+                date="2026-08-28",
+                amount=Decimal("30000.00"),
+                category_id=housing.id,
+                account="shared",
+                split_type="50/50",
+            ),
+            outlay_tx,
+            pocket_tx,
+        ]
+    )
+    db_session.commit()
+
+    # Före kvittning:
+    # Utgifter = 31 250 -> kvar 18 750 -> fickpengar 9 375 vardera
+    # Överföring till A = 9 375 + 1 250 = 10 625 kr
+    # Privat fickpengsskuld B -> A = 150 kr
+    before = calculate_monthly_reconciliation(db_session, 2026, 8)
+    assert before.allowance_per_person == Decimal("9375.00")
+    assert before.outlay_a == Decimal("1250.00")
+    assert before.settled_outlay_a == Decimal("0.00")
+    assert before.transfer_to_a == Decimal("10625.00")
+    assert before.pocket_ab_balance == Decimal("150.00")
+    assert before.reconciliation_check == Decimal("0.00")
+
+    # Månadsvyn visar checkboxen för utlägget
+    month_html = client.get("/month/2026/8")
+    assert month_html.status_code == 200
+    assert f"/transactions/{outlay_tx.id}/toggle-reimbursed?source=month" in month_html.text
+
+    # Användaren bockar av hushållsutlägget (1 250 kr) som kvittat/överfört från gemensamt konto
+    toggle_outlay = client.post(
+        f"/transactions/{outlay_tx.id}/toggle-reimbursed?source=month",
+        headers={"HX-Request": "true"},
+    )
+    assert toggle_outlay.status_code == 200
+    assert toggle_outlay.headers.get("HX-Refresh") == "true"
+
+    # Efter kvittning av hushållsutlägg:
+    # Totala utgifter och fickpengar oförändrade (9 375 kr), men outlay_a = 0 och transfer_to_a = 9 375 kr!
+    after_outlay = calculate_monthly_reconciliation(db_session, 2026, 8)
+    assert after_outlay.total_expenses == Decimal("31250.00")
+    assert after_outlay.allowance_per_person == Decimal("9375.00")
+    assert after_outlay.outlay_a == Decimal("0.00")
+    assert after_outlay.settled_outlay_a == Decimal("1250.00")
+    assert after_outlay.transfer_to_a == Decimal("9375.00")
+    assert after_outlay.transfer_to_b == Decimal("9375.00")
+    assert after_outlay.shared_account_bills == Decimal("31250.00")
+    assert after_outlay.reconciliation_check == Decimal("0.00")
+
+    # Månadsvyn visar nu "Redan kvittade utlägg: 1 250 kr" och "Kvittad ✓"
+    month_after = client.get("/month/2026/8")
+    assert "Redan kvittade utlägg: 1 250 kr" in month_after.text
+    assert "Kvittad ✓" in month_after.text
+
+    # Bocka även av fickpengsutlägget via startsidan (source=home -> returnerar uppdaterad rad + OOB summary)
+    toggle_pocket = client.post(
+        f"/transactions/{pocket_tx.id}/toggle-reimbursed?source=home",
+        headers={"HX-Request": "true"},
+    )
+    assert toggle_pocket.status_code == 200
+    assert "Kvittad ✓" in toggle_pocket.text
+    assert "hx-swap-oob" in toggle_pocket.text
+
+    after_pocket = calculate_monthly_reconciliation(db_session, 2026, 8)
+    assert after_pocket.pocket_ab_balance == Decimal("0.00")
+    assert after_pocket.reconciliation_check == Decimal("0.00")
+
