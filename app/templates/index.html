@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Snabbregistrering – {{ settings.app_title }}{% endblock %}
+{% block title %}Registrera transaktion – {{ settings.app_title }}{% endblock %}
 
 {% block content %}
 {% include "partials/summary_strip.html" %}
@@ -7,6 +7,7 @@
 <section class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 sm:p-5">
   <div class="flex items-center justify-between mb-4">
     <h1 class="text-lg font-semibold text-slate-900">Ny transaktion</h1>
+    <a href="/" class="text-xs font-medium text-teal-700 hover:underline">Till snabbutlägg →</a>
   </div>
 
   <form hx-post="/transactions"

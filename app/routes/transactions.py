@@ -11,7 +11,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, joinedload
 
 from app.config import VALID_ACCOUNTS, VALID_PAYMENT_METHODS, VALID_SPLIT_TYPES
-from app.database import get_db
+from app.database import ensure_unspecified_category, get_db
 from app.models import Category, Transaction
 from app.services.periods import (
     get_active_budget_period,
@@ -21,7 +21,7 @@ from app.services.periods import (
     resolve_budget_period_for_date,
 )
 from app.services.reconciliation import calculate_monthly_reconciliation, parse_decimal
-from app.web import build_context, templates
+from app.web import build_context, format_sek, templates
 
 logger = logging.getLogger("hushallsekonomi")
 
@@ -86,8 +86,147 @@ def _htmx_recent_error(
     return resp
 
 
+def _get_or_create_unspecified_category(db: Session) -> Category:
+    cat = ensure_unspecified_category(db)
+    db.commit()
+    return cat
+
+
 @router.get("/", response_class=HTMLResponse)
-def index(request: Request, db: Session = Depends(get_db)):
+def quick_expense_page(request: Request, db: Session = Depends(get_db)):
+    default_category = _get_or_create_unspecified_category(db)
+    categories = _active_categories(db)
+    if all(c.id != default_category.id for c in categories):
+        categories.append(default_category)
+
+    active_ym = get_active_budget_period(db)
+    selectable_periods = list_selectable_budget_periods(db, active_ym)
+
+    ctx = build_context(
+        request,
+        active_nav="quick",
+        categories=categories,
+        default_category=default_category,
+        default_account=default_category.default_account or "shared",
+        default_split="50/50",
+        active_period_year=active_ym[0],
+        active_period_month=active_ym[1],
+        active_period_value=f"{active_ym[0]:04d}-{active_ym[1]:02d}",
+        selectable_periods=selectable_periods,
+        recent_transactions=_recent_transactions(db),
+        summary=_current_month_summary(db),
+    )
+    return templates.TemplateResponse(request, "quick_expense.html", ctx)
+
+
+@router.post("/quick-expense", response_class=HTMLResponse)
+def create_quick_expense(
+    request: Request,
+    description: str = Form(...),
+    amount: str = Form(...),
+    account: str = Form(""),
+    split_type: str = Form("50/50"),
+    category_id: Optional[int] = Form(None),
+    tx_date: str = Form("", alias="date"),
+    budget_period: str = Form(""),
+    payment_method: str = Form(""),
+    db: Session = Depends(get_db),
+):
+    is_htmx = request.headers.get("HX-Request") == "true"
+
+    cleaned_description = description.strip()
+    if not cleaned_description:
+        if is_htmx:
+            return _htmx_recent_error(request, db, "Beskrivning krävs.")
+        raise HTTPException(status_code=400, detail="Beskrivning krävs.")
+
+    cleaned_account = (account or "").strip()
+    if cleaned_account not in VALID_ACCOUNTS:
+        err_msg = "Välj vem som gjort utlägget."
+        if is_htmx:
+            return _htmx_recent_error(request, db, err_msg)
+        raise HTTPException(status_code=400, detail=err_msg)
+
+    if split_type not in VALID_SPLIT_TYPES:
+        if is_htmx:
+            return _htmx_recent_error(request, db, "Ogiltig fördelning.")
+        raise HTTPException(status_code=400, detail="Ogiltig fördelning.")
+
+    try:
+        cleaned_pm = _clean_payment_method(payment_method)
+        parsed_amount = parse_decimal(amount)
+        parsed_period = parse_budget_period(budget_period)
+    except ValueError as exc:
+        if is_htmx:
+            return _htmx_recent_error(request, db, str(exc))
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    if parsed_amount <= 0:
+        err_msg = "Beloppet måste vara större än 0."
+        if is_htmx:
+            return _htmx_recent_error(request, db, err_msg)
+        raise HTTPException(status_code=400, detail=err_msg)
+
+    if category_id is not None:
+        cat = db.get(Category, category_id)
+        if cat is None:
+            if is_htmx:
+                return _htmx_recent_error(request, db, "Ogiltig kategori.")
+            raise HTTPException(status_code=400, detail="Ogiltig kategori.")
+    else:
+        cat = ensure_unspecified_category(db)
+
+    explicit_date = tx_date.strip()
+    cleaned_date = explicit_date or date.today().isoformat()
+    if parsed_period is not None:
+        b_year, b_month = parsed_period
+    elif explicit_date:
+        b_year, b_month = resolve_budget_period_for_date(db, cleaned_date)
+    else:
+        b_year, b_month = get_active_budget_period(db)
+
+    tx = Transaction(
+        date=cleaned_date,
+        amount=parsed_amount,
+        category_id=cat.id,
+        account=cleaned_account,
+        split_type=split_type,
+        payment_method=cleaned_pm,
+        is_reimbursed=False,
+        note=cleaned_description,
+        is_generated=False,
+        budget_year=b_year,
+        budget_month=b_month,
+    )
+    db.add(tx)
+    try:
+        db.commit()
+    except SQLAlchemyError as exc:
+        db.rollback()
+        logger.exception("Databasfel vid sparande av snabbutlägg (category_id=%s)", cat.id)
+        err_msg = f"Kunde inte spara utlägget: {getattr(exc, 'orig', exc)}"
+        if is_htmx:
+            return _htmx_recent_error(request, db, err_msg, status_code=500)
+        raise HTTPException(status_code=500, detail=err_msg) from exc
+
+    if is_htmx:
+        ctx = build_context(
+            request,
+            recent_transactions=_recent_transactions(db),
+            summary=_current_month_summary(db),
+            oob_summary=True,
+        )
+        account_label = ctx["account_labels"][cleaned_account]
+        ctx["flash_message"] = (
+            f"Sparade utlägg: {cleaned_description} ({format_sek(parsed_amount)} · {account_label})."
+        )
+        return templates.TemplateResponse(request, "partials/recent_transactions.html", ctx)
+
+    return RedirectResponse(url="/", status_code=303)
+
+
+@router.get("/register", response_class=HTMLResponse)
+def register_page(request: Request, db: Session = Depends(get_db)):
     categories = _active_categories(db)
     selected_cat = categories[0] if categories else None
     default_account = selected_cat.default_account if selected_cat else "shared"
@@ -99,7 +238,7 @@ def index(request: Request, db: Session = Depends(get_db)):
 
     ctx = build_context(
         request,
-        active_nav="home",
+        active_nav="register",
         categories=categories,
         selected_category=selected_cat,
         default_account=default_account,
@@ -147,6 +286,7 @@ def create_transaction(
     payment_method: str = Form(""),
     budget_period: str = Form(""),
     note: str = Form(""),
+    redirect_to: Optional[str] = Form(None),
     db: Session = Depends(get_db),
 ):
     is_htmx = request.headers.get("HX-Request") == "true"
@@ -214,7 +354,8 @@ def create_transaction(
         )
         return templates.TemplateResponse(request, "partials/recent_transactions.html", ctx)
 
-    return RedirectResponse(url="/", status_code=303)
+    safe_redirect = redirect_to if (redirect_to and redirect_to.startswith("/")) else "/register"
+    return RedirectResponse(url=safe_redirect, status_code=303)
 
 
 @router.get("/transactions/{tx_id}/edit", response_class=HTMLResponse)
