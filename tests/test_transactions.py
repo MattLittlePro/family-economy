@@ -868,3 +868,28 @@ def test_seed_defaults_adds_unspecified_category_to_existing_db_idempotently(tmp
     eng.dispose()
 
 
+def test_deleted_budget_envelope_is_not_recreated_on_restart(tmp_path):
+    from sqlalchemy.orm import sessionmaker
+    from app.database import create_db_engine, init_db
+
+    db_file = tmp_path / "envelope_delete_test.db"
+    eng = create_db_engine(f"sqlite:///{db_file}")
+
+    # Ny databas skapar standardkuvertet
+    init_db(eng, seed=True)
+    SL = sessionmaker(bind=eng, autoflush=False, autocommit=False, expire_on_commit=False)
+    with SL() as session:
+        envelopes = session.scalars(select(BudgetEnvelope)).all()
+        assert len(envelopes) == 1
+        # Användaren tar bort kuvertet
+        session.delete(envelopes[0])
+        session.commit()
+
+    # Omstart av appen (init_db med seed=True) får INTE återskapa kuvertet!
+    init_db(eng, seed=True)
+    with SL() as session:
+        assert session.scalars(select(BudgetEnvelope)).all() == []
+
+    eng.dispose()
+
+

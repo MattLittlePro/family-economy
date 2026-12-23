@@ -436,23 +436,22 @@ def seed_defaults(session: Session) -> None:
             session.add(Category(**cat_data))
         session.flush()
 
-    ensure_unspecified_category(session)
-
-    existing_env = session.scalar(select(BudgetEnvelope.id).limit(1))
-    if existing_env is None:
-        today = date.today()
-        session.add(
-            BudgetEnvelope(
-                name="Driftskostnadskonto",
-                group_name="Drift",
-                monthly_budget=Decimal("4000.00"),
-                opening_balance=Decimal("0.00"),
-                opening_date=f"{today.year:04d}-01-01",
-                direct_debit=False,
-                is_active=True,
+        existing_env = session.scalar(select(BudgetEnvelope.id).limit(1))
+        if existing_env is None:
+            today = date.today()
+            session.add(
+                BudgetEnvelope(
+                    name="Driftskostnadskonto",
+                    group_name="Drift",
+                    monthly_budget=Decimal("4000.00"),
+                    opening_balance=Decimal("0.00"),
+                    opening_date=f"{today.year:04d}-01-01",
+                    direct_debit=False,
+                    is_active=True,
+                )
             )
-        )
 
+    ensure_unspecified_category(session)
     session.commit()
 
 
