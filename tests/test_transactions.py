@@ -31,9 +31,9 @@ def test_ac1_create_edit_and_delete_category_and_envelope(client, db_session):
     assert cat.default_split == "50/50"
     assert cat.default_amount == Decimal("650.00")
 
-    home = client.get("/")
-    assert home.status_code == 200
-    assert "Försäkring bil" in home.text
+    register_page = client.get("/register")
+    assert register_page.status_code == 200
+    assert "Försäkring bil" in register_page.text
 
     defaults_resp = client.get(f"/transactions/category-defaults?category_id={cat.id}")
     assert defaults_resp.status_code == 200
@@ -204,11 +204,11 @@ def test_archive_category_hides_from_form_but_keeps_history(client, db_session):
     db_session.refresh(cat)
     assert cat.is_active is False
 
-    home = client.get("/")
-    assert home.status_code == 200
-    select_block = home.text.split('<select id="category_id"')[1].split("</select>")[0]
+    register_page = client.get("/register")
+    assert register_page.status_code == 200
+    select_block = register_page.text.split('<select id="category_id"')[1].split("</select>")[0]
     assert "Gammal prenumeration" not in select_block
-    assert "Gammal prenumeration" in home.text
+    assert "Gammal prenumeration" in register_page.text
 
     month_view = client.get("/month/2026/4")
     assert month_view.status_code == 200
@@ -654,4 +654,161 @@ def test_generate_monthly_posts_auto_includes_savings_and_loans_and_allows_editi
     assert get_loan_summary(active_loan, session=db_session).remaining_debt == Decimal("1900000.00")
     assert get_savings_summary(db_session, linked_savings, reference_year=2026).current_balance == Decimal("50000.00")
     assert get_savings_summary(db_session, unlinked_savings, reference_year=2026).current_balance == Decimal("10000.00")
+
+
+def test_quick_expense_landing_page_defaults_and_hamburger_menu(client, db_session):
+    resp = client.get("/")
+    assert resp.status_code == 200
+    html = resp.text
+
+    # Landningssidan är Snabbutlägg med Beskrivning, Utlägg, Betalt av, Fördelning (50/50 förvalt) och Ej specificerat
+    assert "Snabbutlägg" in html
+    assert 'name="description"' in html
+    assert 'name="amount"' in html
+    assert 'name="account"' in html
+    assert "Betalt av" in html
+    assert 'name="note"' not in html
+    assert 'id="split-default-50-50"' in html
+    assert 'value="50/50"' in html
+    assert "Ej specificerat" in html
+
+    # Hamburgermeny och alla 6 sidor finns i navigationen
+    assert 'id="mobile-menu-toggle"' in html
+    assert 'id="mobile-menu"' in html
+    assert 'href="/"' in html
+    assert 'href="/register"' in html
+    assert 'href="/categories"' in html
+    assert 'href="/loans"' in html
+    assert 'href="/insights"' in html
+
+    # Kategorin "Ej specificerat" skapades automatiskt
+    cat = db_session.scalar(select(Category).where(Category.name == "Ej specificerat"))
+    assert cat is not None
+    assert cat.type == "expense"
+    assert cat.cadence == "variable"
+    assert cat.default_split == "50/50"
+
+
+def test_quick_expense_submission_minimal_fields_and_validation(client, db_session):
+    from datetime import date
+
+    # Skicka beskrivning, belopp, vem som betalade och fördelning via HTMX
+    resp = client.post(
+        "/quick-expense",
+        headers={"HX-Request": "true"},
+        data={
+            "description": "ICA Maxi fredagshandling",
+            "amount": "349,50",
+            "account": "user_a",
+            "split_type": "50/50",
+        },
+    )
+    assert resp.status_code == 200
+    assert "ICA Maxi fredagshandling" in resp.text
+    assert "Ej specificerat" in resp.text
+    assert "hx-swap-oob" in resp.text
+
+    tx = db_session.scalar(select(Transaction))
+    assert tx is not None
+    assert tx.note == "ICA Maxi fredagshandling"
+    assert tx.amount == Decimal("349.50")
+    assert tx.split_type == "50/50"
+    assert tx.account == "user_a"
+    assert tx.date == date.today().isoformat()
+    assert tx.category.name == "Ej specificerat"
+
+    # Non-HTMX submit med annan betalare & fördelning redirectar till "/"
+    resp2 = client.post(
+        "/quick-expense",
+        data={
+            "description": "Kaffe på stan",
+            "amount": "85",
+            "split_type": "pocket_50/50",
+            "account": "user_b",
+        },
+        follow_redirects=False,
+    )
+    assert resp2.status_code == 303
+    assert resp2.headers["location"] == "/"
+
+    txs = db_session.scalars(select(Transaction).order_by(Transaction.id)).all()
+    assert len(txs) == 2
+    assert txs[1].note == "Kaffe på stan"
+    assert txs[1].split_type == "pocket_50/50"
+    assert txs[1].account == "user_b"
+
+    # Validering: saknad betalare avvisas
+    missing_account = client.post(
+        "/quick-expense",
+        headers={"HX-Request": "true"},
+        data={
+            "description": "Glömde vem som betalade",
+            "amount": "100",
+            "split_type": "50/50",
+        },
+    )
+    assert missing_account.status_code == 400
+    assert missing_account.headers.get("X-HTMX-Error-Swap") == "true"
+    assert "Välj vem som gjort utlägget" in missing_account.text
+
+    # Validering: tom beskrivning avvisas
+    empty_desc = client.post(
+        "/quick-expense",
+        headers={"HX-Request": "true"},
+        data={
+            "description": "   ",
+            "amount": "100",
+            "account": "user_a",
+            "split_type": "50/50",
+        },
+    )
+    assert empty_desc.status_code == 400
+    assert empty_desc.headers.get("X-HTMX-Error-Swap") == "true"
+    assert "Beskrivning krävs" in empty_desc.text
+
+    # Validering: belopp 0 avvisas
+    zero_amount = client.post(
+        "/quick-expense",
+        headers={"HX-Request": "true"},
+        data={
+            "description": "Nollutlägg",
+            "amount": "0",
+            "account": "user_a",
+            "split_type": "50/50",
+        },
+    )
+    assert zero_amount.status_code == 400
+    assert "större än 0" in zero_amount.text
+
+
+def test_seed_defaults_adds_unspecified_category_to_existing_db_idempotently(tmp_path):
+    from sqlalchemy.orm import sessionmaker
+    from app.database import create_db_engine, init_db
+
+    db_file = tmp_path / "existing_without_unspecified.db"
+    eng = create_db_engine(f"sqlite:///{db_file}")
+    init_db(eng, seed=False)
+    SL = sessionmaker(bind=eng, autoflush=False, autocommit=False, expire_on_commit=False)
+    with SL() as session:
+        session.add(
+            Category(
+                name="Mat",
+                type="expense",
+                cadence="variable",
+                group_name="Hushåll",
+                default_account="shared",
+                default_split="50/50",
+            )
+        )
+        session.commit()
+
+    # Appstart med seed=True ska lägga till "Ej specificerat" utan att dubblera eller röra befintliga kategorier
+    init_db(eng, seed=True)
+    init_db(eng, seed=True)
+    with SL() as session:
+        names = sorted(session.scalars(select(Category.name)).all())
+        assert names == ["Ej specificerat", "Mat"]
+
+    eng.dispose()
+
 

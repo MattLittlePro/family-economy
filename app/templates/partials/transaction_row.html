@@ -1,8 +1,14 @@
 <li id="tx-row-{{ tx.id }}" class="py-3 px-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 hover:bg-slate-50">
   <div class="min-w-0">
+    {% set is_unspecified = tx.category.name|lower == 'ej specificerat' and tx.note %}
     <div class="flex flex-wrap items-center gap-1.5">
+      {% if is_unspecified %}
+      <span class="font-medium text-slate-900">{{ tx.note }}</span>
+      <span class="text-xs px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">{{ tx.category.name }}</span>
+      {% else %}
       <span class="font-medium text-slate-900">{{ tx.category.name }}</span>
       <span class="text-xs px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">{{ tx.category.group_name }}</span>
+      {% endif %}
       {% if tx.category.type == 'allocation' %}
       <span class="text-xs px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800">Avsättning</span>
       {% elif tx.category.type == 'amortization' %}
@@ -27,7 +33,7 @@
     </div>
     <p class="text-xs text-slate-500 mt-0.5">
       {{ tx.date }} · {{ account_labels[tx.account] }} · {{ split_labels[tx.split_type] }}
-      {% if tx.note %} · <span class="text-slate-700">{{ tx.note }}</span>{% endif %}
+      {% if tx.note and not is_unspecified %} · <span class="text-slate-700">{{ tx.note }}</span>{% endif %}
     </p>
   </div>
 

@@ -5,11 +5,22 @@ from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
-from sqlalchemy import Engine, create_engine, event, inspect, select, text
+from sqlalchemy import Engine, create_engine, event, func, inspect, select, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.config import get_settings
 from app.models import Base, BudgetEnvelope, Category
+
+UNSPECIFIED_CATEGORY_NAME = "Ej specificerat"
+UNSPECIFIED_CATEGORY_DEFAULTS: dict = {
+    "name": UNSPECIFIED_CATEGORY_NAME,
+    "type": "expense",
+    "cadence": "variable",
+    "group_name": "Övrigt",
+    "default_account": "shared",
+    "default_split": "50/50",
+    "default_amount": None,
+}
 
 
 def _ensure_sqlite_dir(database_url: str) -> None:
@@ -168,6 +179,7 @@ DEFAULT_CATEGORIES: list[dict] = [
         "default_split": "50/50",
         "default_amount": None,
     },
+    dict(UNSPECIFIED_CATEGORY_DEFAULTS),
     {
         "name": "Gemensamt ur fickpengar",
         "type": "expense",
@@ -382,11 +394,28 @@ def _fix_known_typos(eng: Engine, table_names: set[str]) -> None:
                     existing_loan_names.add(new_loan_name)
 
 
+def ensure_unspecified_category(session: Session) -> Category:
+    """Säkerställer att standardkategorin 'Ej specificerat' finns i databasen."""
+    existing = session.scalar(
+        select(Category).where(func.lower(Category.name) == UNSPECIFIED_CATEGORY_NAME.lower())
+    )
+    if existing is not None:
+        return existing
+
+    cat = Category(**UNSPECIFIED_CATEGORY_DEFAULTS, is_active=True)
+    session.add(cat)
+    session.flush()
+    return cat
+
+
 def seed_defaults(session: Session) -> None:
     existing = session.scalar(select(Category.id).limit(1))
     if existing is None:
         for cat_data in DEFAULT_CATEGORIES:
             session.add(Category(**cat_data))
+        session.flush()
+
+    ensure_unspecified_category(session)
 
     existing_env = session.scalar(select(BudgetEnvelope.id).limit(1))
     if existing_env is None:
