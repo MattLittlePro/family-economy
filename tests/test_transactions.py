@@ -717,7 +717,7 @@ def test_quick_expense_landing_page_defaults_and_hamburger_menu(client, db_sessi
     assert resp.status_code == 200
     html = resp.text
 
-    # Landningssidan är Snabbutlägg med Beskrivning, Utlägg, Betalt av, Fördelning (50/50 förvalt) och Ej specificerat
+    # Landningssidan är Snabbutlägg med Betalt av & Fördelning ovanför Beskrivning & Utlägg
     assert "Snabbutlägg" in html
     assert 'name="description"' in html
     assert 'name="amount"' in html
@@ -727,6 +727,12 @@ def test_quick_expense_landing_page_defaults_and_hamburger_menu(client, db_sessi
     assert 'id="split-default-50-50"' in html
     assert 'value="50/50"' in html
     assert "Ej specificerat" in html
+    assert (
+        html.index("Betalt av")
+        < html.index("Fördelning")
+        < html.index('id="quick-description"')
+        < html.index('id="quick-amount"')
+    )
 
     # Hamburgermeny och alla 6 sidor finns i navigationen
     assert 'id="mobile-menu-toggle"' in html
