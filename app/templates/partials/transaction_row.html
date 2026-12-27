@@ -83,3 +83,6 @@
 {% if oob_summary and summary is defined %}
 {% include "partials/summary_strip.html" %}
 {% endif %}
+{% if oob_pocket_debt and pocket_debt is defined %}
+{% include "partials/pocket_debt_card.html" %}
+{% endif %}

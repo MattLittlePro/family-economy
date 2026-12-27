@@ -19,9 +19,18 @@ class Settings(BaseSettings):
 
     user_a_name: str = "Användare A"
     user_b_name: str = "Användare B"
+    user_a_swish_phone: str = ""
+    user_b_swish_phone: str = ""
     database_url: str = "sqlite:///./data/economy.db"
     app_title: str = "Hushållsekonomi"
     currency: str = "kr"
+
+    def swish_phone_for(self, user_key: str) -> str:
+        if user_key == "user_a":
+            return self.user_a_swish_phone
+        if user_key == "user_b":
+            return self.user_b_swish_phone
+        return ""
 
     def account_labels(self) -> dict[str, str]:
         return {

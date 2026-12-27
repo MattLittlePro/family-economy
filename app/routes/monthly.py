@@ -9,7 +9,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload
 
-from app.config import VALID_ACCOUNTS, VALID_PAYMENT_METHODS
+from app.config import VALID_ACCOUNTS, VALID_PAYMENT_METHODS, get_settings
 from app.database import get_db
 from app.models import Settlement, Transaction
 from app.services.insights import SWEDISH_MONTHS
@@ -29,6 +29,7 @@ from app.services.reconciliation import (
     parse_decimal,
     undo_generated_monthly_transactions,
 )
+from app.services.swish import build_pocket_debt_context
 from app.web import build_context, templates
 
 router = APIRouter(prefix="/month")
@@ -139,6 +140,14 @@ def monthly_view(
             min(today_iso, end_date) if start_date <= today_iso <= end_date else end_date
         )
 
+    settings = get_settings()
+    pocket_debt = build_pocket_debt_context(
+        rec,
+        settings,
+        month_name=SWEDISH_MONTHS[month],
+        default_settlement_date=default_settlement_date,
+    )
+
     ctx = build_context(
         request,
         active_nav="month",
@@ -157,6 +166,7 @@ def monthly_view(
         closed_from_label=closed_from_label,
         reopened=bool(reopened),
         rec=rec,
+        pocket_debt=pocket_debt,
         allowance_input=allowance or "",
         generated_count=generated,
         undone_count=undone,
@@ -244,8 +254,14 @@ def create_settlement(
     to_user: str = Form(...),
     amount: str = Form(...),
     note: str = Form(""),
+    redirect_to: Optional[str] = Form(None),
     db: Session = Depends(get_db),
 ):
+    safe_redirect = (
+        redirect_to
+        if (redirect_to and redirect_to.startswith("/") and not redirect_to.startswith("//"))
+        else f"/month/{year}/{month}"
+    )
     if from_user == to_user:
         return RedirectResponse(
             url=f"/month/{year}/{month}?error=Avs%C3%A4ndare+och+mottagare+kan+inte+vara+samma",
@@ -274,7 +290,7 @@ def create_settlement(
     )
     db.add(settlement)
     db.commit()
-    return RedirectResponse(url=f"/month/{year}/{month}", status_code=303)
+    return RedirectResponse(url=safe_redirect, status_code=303)
 
 
 @router.post("/{year}/{month}/settlements/{settlement_id}", response_class=RedirectResponse)

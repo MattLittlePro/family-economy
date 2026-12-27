@@ -10,9 +10,10 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, joinedload
 
-from app.config import VALID_ACCOUNTS, VALID_PAYMENT_METHODS, VALID_SPLIT_TYPES
+from app.config import VALID_ACCOUNTS, VALID_PAYMENT_METHODS, VALID_SPLIT_TYPES, get_settings
 from app.database import ensure_unspecified_category, get_db
 from app.models import Category, Transaction
+from app.services.insights import SWEDISH_MONTHS
 from app.services.periods import (
     get_active_budget_period,
     is_settleable_outlay_fields,
@@ -21,6 +22,7 @@ from app.services.periods import (
     resolve_budget_period_for_date,
 )
 from app.services.reconciliation import calculate_monthly_reconciliation, parse_decimal
+from app.services.swish import build_pocket_debt_context
 from app.web import build_context, format_sek, templates
 
 logger = logging.getLogger("hushallsekonomi")
@@ -54,6 +56,16 @@ def _current_month_summary(db: Session):
     return calculate_monthly_reconciliation(db, active_year, active_month)
 
 
+def _pocket_debt_for_summary(summary, *, redirect_to: str = "/") -> dict:
+    return build_pocket_debt_context(
+        summary,
+        get_settings(),
+        month_name=SWEDISH_MONTHS[summary.month],
+        default_settlement_date=date.today().isoformat(),
+        redirect_to=redirect_to,
+    )
+
+
 def _clean_payment_method(raw: Optional[str]) -> Optional[str]:
     if not raw:
         return None
@@ -72,12 +84,15 @@ def _htmx_recent_error(
     *,
     status_code: int = 400,
 ) -> HTMLResponse:
+    summary = _current_month_summary(db)
     ctx = build_context(
         request,
         recent_transactions=_recent_transactions(db),
-        summary=_current_month_summary(db),
+        summary=summary,
+        pocket_debt=_pocket_debt_for_summary(summary),
         error_message=message,
         oob_summary=True,
+        oob_pocket_debt=True,
     )
     resp = templates.TemplateResponse(
         request, "partials/recent_transactions.html", ctx, status_code=status_code
@@ -101,6 +116,7 @@ def quick_expense_page(request: Request, db: Session = Depends(get_db)):
 
     active_ym = get_active_budget_period(db)
     selectable_periods = list_selectable_budget_periods(db, active_ym)
+    summary = _current_month_summary(db)
 
     ctx = build_context(
         request,
@@ -114,7 +130,8 @@ def quick_expense_page(request: Request, db: Session = Depends(get_db)):
         active_period_value=f"{active_ym[0]:04d}-{active_ym[1]:02d}",
         selectable_periods=selectable_periods,
         recent_transactions=_recent_transactions(db),
-        summary=_current_month_summary(db),
+        summary=summary,
+        pocket_debt=_pocket_debt_for_summary(summary),
     )
     return templates.TemplateResponse(request, "quick_expense.html", ctx)
 
@@ -210,11 +227,14 @@ def create_quick_expense(
         raise HTTPException(status_code=500, detail=err_msg) from exc
 
     if is_htmx:
+        summary = _current_month_summary(db)
         ctx = build_context(
             request,
             recent_transactions=_recent_transactions(db),
-            summary=_current_month_summary(db),
+            summary=summary,
+            pocket_debt=_pocket_debt_for_summary(summary),
             oob_summary=True,
+            oob_pocket_debt=True,
         )
         account_label = ctx["account_labels"][cleaned_account]
         ctx["flash_message"] = (
@@ -345,12 +365,15 @@ def create_transaction(
         raise HTTPException(status_code=500, detail=err_msg) from exc
 
     if is_htmx:
+        summary = _current_month_summary(db)
         ctx = build_context(
             request,
             recent_transactions=_recent_transactions(db),
-            summary=_current_month_summary(db),
+            summary=summary,
+            pocket_debt=_pocket_debt_for_summary(summary),
             flash_message=f"Sparade {cat.name} ({parsed_amount} kr).",
             oob_summary=True,
+            oob_pocket_debt=True,
         )
         return templates.TemplateResponse(request, "partials/recent_transactions.html", ctx)
 
@@ -489,12 +512,15 @@ def update_transaction(
             response = HTMLResponse("")
             response.headers["HX-Refresh"] = "true"
             return response
+        summary = _current_month_summary(db)
         ctx = build_context(
             request,
             tx=tx_loaded,
             source=source,
-            summary=_current_month_summary(db),
+            summary=summary,
+            pocket_debt=_pocket_debt_for_summary(summary),
             oob_summary=True,
+            oob_pocket_debt=True,
         )
         return templates.TemplateResponse(request, "partials/transaction_row.html", ctx)
 
@@ -530,12 +556,15 @@ def toggle_reimbursed(
             .options(joinedload(Transaction.category))
             .where(Transaction.id == tx_id)
         )
+        summary = _current_month_summary(db)
         ctx = build_context(
             request,
             tx=tx_loaded,
             source=source,
-            summary=_current_month_summary(db),
+            summary=summary,
+            pocket_debt=_pocket_debt_for_summary(summary),
             oob_summary=True,
+            oob_pocket_debt=True,
         )
         return templates.TemplateResponse(request, "partials/transaction_row.html", ctx)
 
@@ -563,12 +592,15 @@ def delete_transaction(
             response = HTMLResponse("")
             response.headers["HX-Refresh"] = "true"
             return response
+        summary = _current_month_summary(db)
         ctx = build_context(
             request,
             recent_transactions=_recent_transactions(db),
-            summary=_current_month_summary(db),
+            summary=summary,
+            pocket_debt=_pocket_debt_for_summary(summary),
             flash_message="Transaktionen raderades.",
             oob_summary=True,
+            oob_pocket_debt=True,
         )
         return templates.TemplateResponse(request, "partials/recent_transactions.html", ctx)
 
