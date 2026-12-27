@@ -8,6 +8,8 @@ services:
     environment:
       USER_A_NAME: ${USER_A_NAME:-Användare A}
       USER_B_NAME: ${USER_B_NAME:-Användare B}
+      USER_A_SWISH_PHONE: ${USER_A_SWISH_PHONE:-}
+      USER_B_SWISH_PHONE: ${USER_B_SWISH_PHONE:-}
       DATABASE_URL: sqlite:////app/data/economy.db
     volumes:
       - ./data:/app/data

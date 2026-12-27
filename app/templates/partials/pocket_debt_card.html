@@ -1,0 +1,85 @@
+{% set swish = pocket_debt.swish %}
+<section id="pocket-debt-card"
+         {% if oob_pocket_debt %}hx-swap-oob="outerHTML"{% endif %}
+         class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 sm:p-5 space-y-3">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <h2 class="text-base font-semibold text-slate-900">Skulder sinsemellan (ur fickpengar)</h2>
+      <p class="text-xs text-slate-500">
+        Löpande saldo t.o.m. {{ pocket_debt.month_name }} {{ pocket_debt.year }} för privata 50/50-utlägg. Påverkar inte hushållsbudgeten.
+      </p>
+    </div>
+    <div class="text-right">
+      {% if swish %}
+        <p class="text-xl font-bold text-purple-900">{{ swish.amount|sek }}</p>
+        <p class="text-xs text-purple-700">{{ swish.from_name }} är skyldig {{ swish.to_name }}</p>
+      {% else %}
+        <p class="text-xl font-bold text-emerald-700">0 kr</p>
+        <p class="text-xs text-slate-500">Helt kvitt!</p>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if swish %}
+  <form id="pocket-swish-form"
+        method="post"
+        action="/month/{{ pocket_debt.year }}/{{ pocket_debt.month }}/settlements"
+        class="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+    <input type="hidden" name="date" value="{{ pocket_debt.default_settlement_date }}" />
+    <input type="hidden" name="from_user" value="{{ swish.from_user }}" />
+    <input type="hidden" name="to_user" value="{{ swish.to_user }}" />
+    <input type="hidden" name="amount" value="{{ swish.amount|dec_input }}" />
+    <input type="hidden" name="note" value="Swish kvittning fickpengar" />
+    {% if pocket_debt.redirect_to %}
+    <input type="hidden" name="redirect_to" value="{{ pocket_debt.redirect_to }}" />
+    {% endif %}
+    <span class="text-xs text-slate-600">
+      Denna månad: {{ settings.user_a_name }} {{ pocket_debt.month_a|sek }} · {{ settings.user_b_name }} {{ pocket_debt.month_b|sek }}
+    </span>
+
+    {% if swish.url %}
+    <div id="pocket-swish-flow"
+         data-storage-key="pocket-swish-pending:{{ pocket_debt.year }}-{{ pocket_debt.month }}:{{ swish.from_user }}:{{ swish.to_user }}:{{ swish.amount|dec_input }}"
+         class="flex flex-wrap items-center justify-end gap-2 w-full sm:w-auto">
+      <div id="pocket-swish-default" class="flex flex-wrap items-center justify-end gap-2 w-full sm:w-auto">
+        <a id="pocket-swish-launch"
+           href="{{ swish.url }}"
+           target="_blank"
+           rel="noopener noreferrer"
+           class="min-h-[44px] px-4 rounded-lg bg-purple-700 text-white text-xs font-semibold hover:bg-purple-800 inline-flex items-center justify-center gap-1.5 shadow-sm transition">
+          <span>Swisha {{ swish.to_name }} ({{ swish.amount|sek }})</span>
+        </a>
+        <button id="pocket-swish-already"
+                type="button"
+                class="min-h-[44px] px-3 rounded-lg border border-slate-200 bg-white text-slate-600 text-xs font-medium hover:bg-slate-50 transition">
+          Redan swishat?
+        </button>
+      </div>
+
+      <div id="pocket-swish-confirm"
+           class="hidden w-full sm:w-auto rounded-xl border border-purple-200 bg-purple-50/70 px-3 py-2 flex flex-wrap items-center justify-between sm:justify-end gap-2">
+        <span class="text-xs font-medium text-purple-950">
+          Har {{ swish.amount|sek }} swishats till {{ swish.to_name }}?
+        </span>
+        <div class="flex items-center gap-2">
+          <button type="submit"
+                  class="min-h-[40px] px-3.5 rounded-lg bg-emerald-700 text-white text-xs font-semibold hover:bg-emerald-800 shadow-sm transition">
+            Ja, markera som swishad
+          </button>
+          <button id="pocket-swish-cancel"
+                  type="button"
+                  class="min-h-[40px] px-3 rounded-lg border border-slate-300 bg-white text-slate-700 text-xs font-medium hover:bg-slate-50 transition">
+            Avbryt
+          </button>
+        </div>
+      </div>
+    </div>
+    {% else %}
+    <button type="submit"
+            class="min-h-[44px] px-4 rounded-lg bg-purple-700 text-white text-xs font-semibold hover:bg-purple-800">
+      Markera som Swishad ({{ swish.amount|sek }})
+    </button>
+    {% endif %}
+  </form>
+  {% endif %}
+</section>

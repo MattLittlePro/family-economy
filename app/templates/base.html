@@ -172,6 +172,64 @@
           hideGlobalError();
         }
       });
+
+      // Tvåstegsflöde för Swish-knappen i "Skulder sinsemellan" (fungerar även efter HTMX OOB-swaps)
+      function getPocketSwishElements() {
+        const flow = document.getElementById('pocket-swish-flow');
+        if (!flow) return null;
+        return {
+          flow: flow,
+          defaultEl: document.getElementById('pocket-swish-default'),
+          confirmEl: document.getElementById('pocket-swish-confirm'),
+          storageKey: flow.dataset.storageKey || 'pocket-swish-pending',
+        };
+      }
+
+      function setPocketSwishPending(pending) {
+        const els = getPocketSwishElements();
+        if (!els || !els.defaultEl || !els.confirmEl) return;
+        els.defaultEl.classList.toggle('hidden', pending);
+        els.confirmEl.classList.toggle('hidden', !pending);
+        try {
+          if (pending) {
+            window.sessionStorage.setItem(els.storageKey, '1');
+          } else {
+            window.sessionStorage.removeItem(els.storageKey);
+          }
+        } catch (_err) {}
+      }
+
+      function syncPocketSwishState() {
+        const els = getPocketSwishElements();
+        if (!els) return;
+        try {
+          if (window.sessionStorage.getItem(els.storageKey) === '1') {
+            setPocketSwishPending(true);
+          }
+        } catch (_err) {}
+      }
+
+      document.addEventListener('click', function (evt) {
+        if (evt.target.closest('#pocket-swish-launch') || evt.target.closest('#pocket-swish-already')) {
+          setPocketSwishPending(true);
+        } else if (evt.target.closest('#pocket-swish-cancel')) {
+          setPocketSwishPending(false);
+        }
+      });
+
+      document.addEventListener('submit', function (evt) {
+        if (evt.target && evt.target.id === 'pocket-swish-form') {
+          const els = getPocketSwishElements();
+          if (els) {
+            try {
+              window.sessionStorage.removeItem(els.storageKey);
+            } catch (_err) {}
+          }
+        }
+      });
+
+      document.body.addEventListener('htmx:afterSettle', syncPocketSwishState);
+      syncPocketSwishState();
     })();
   </script>
 </body>
