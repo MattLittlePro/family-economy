@@ -69,6 +69,16 @@ class BudgetPeriod(Base):
     created_at: Mapped[str] = mapped_column(String(32), nullable=False, default=utc_now_iso)
 
 
+class CategoryGroup(Base):
+    """Hanterad utgifts-/inkomstgrupp (t.ex. Bil, Mat, Husdjur, Övrigt)."""
+
+    __tablename__ = "category_groups"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(80), nullable=False, unique=True)
+    created_at: Mapped[str] = mapped_column(String(32), nullable=False, default=utc_now_iso)
+
+
 class Category(Base):
     __tablename__ = "categories"
     __table_args__ = (
@@ -103,6 +113,22 @@ class Category(Base):
     transactions: Mapped[list["Transaction"]] = relationship(
         back_populates="category",
     )
+
+
+class DescriptionCategoryRule(Base):
+    """Kopplar en beskrivning (t.ex. 'Bensin') till senast valda kategori för snabbutlägg."""
+
+    __tablename__ = "description_category_rules"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    description: Mapped[str] = mapped_column(String(120), nullable=False)
+    normalized_key: Mapped[str] = mapped_column(String(120), nullable=False, unique=True)
+    category_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("categories.id", ondelete="CASCADE"), nullable=False
+    )
+    updated_at: Mapped[str] = mapped_column(String(32), nullable=False, default=utc_now_iso)
+
+    category: Mapped["Category"] = relationship()
 
 
 class Transaction(Base):
