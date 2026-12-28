@@ -6,26 +6,26 @@
   <div>
     <div class="flex items-center gap-2">
       <a href="/month/{{ prev_year }}/{{ prev_month }}"
-         class="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50">
+         class="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800">
         ←
       </a>
-      <h1 class="text-xl font-bold text-slate-900 px-2">{{ month_name }} {{ year }}</h1>
+      <h1 class="text-xl font-bold text-slate-900 dark:text-slate-100 px-2">{{ month_name }} {{ year }}</h1>
       <a href="/month/{{ next_year }}/{{ next_month }}"
-         class="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50">
+         class="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800">
         →
       </a>
       {% if budget_period and budget_period.is_closed %}
-      <span class="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-200 text-slate-700">
+      <span class="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
         Avslutad{% if budget_period.end_date %} {{ budget_period.end_date }}{% endif %}
       </span>
       {% elif is_active_period %}
-      <span class="text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800">
+      <span class="text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-100 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300">
         Aktiv budgetperiod
       </span>
       {% endif %}
     </div>
     {% if budget_period and budget_period.start_date %}
-    <p class="text-xs text-slate-500 mt-1 pl-1">
+    <p class="text-xs text-slate-500 dark:text-slate-400 mt-1 pl-1">
       Budgetperiod: {{ budget_period.start_date }} – {% if budget_period.is_closed and budget_period.end_date %}{{ budget_period.end_date }}{% else %}pågående{% endif %}
     </p>
     {% endif %}
@@ -36,7 +36,7 @@
     <form method="post" action="/month/{{ year }}/{{ month }}/reopen-period"
           onsubmit="return confirm('Återöppna budgetperioden {{ month_name }} {{ year }}?')">
       <button type="submit"
-              class="min-h-[44px] px-4 rounded-xl border border-slate-300 bg-white text-slate-700 text-sm font-semibold hover:bg-slate-50 shadow-sm">
+              class="min-h-[44px] px-4 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-sm font-semibold hover:bg-slate-50 dark:hover:bg-slate-700 shadow-sm">
         Återöppna period
       </button>
     </form>
@@ -44,14 +44,14 @@
     <form method="post" action="/month/{{ year }}/{{ month }}/close-period"
           onsubmit="return confirm('Markera {{ month_name }} {{ year }} som avslutad? Befintliga poster låses hit och budgetperioden {{ next_month_name }} {{ next_year }} startar automatiskt för nya utlägg.')">
       <button type="submit"
-              class="min-h-[44px] px-4 rounded-xl bg-slate-900 text-white text-sm font-semibold hover:bg-slate-800 shadow-sm">
+              class="min-h-[44px] px-4 rounded-xl bg-slate-900 dark:bg-slate-200 text-white dark:text-slate-900 text-sm font-semibold hover:bg-slate-800 dark:hover:bg-white shadow-sm">
         Avsluta budgetperiod
       </button>
     </form>
     {% endif %}
     <form method="post" action="/month/{{ year }}/{{ month }}/generate-fixed">
       <button type="submit"
-              class="min-h-[44px] px-4 rounded-xl bg-teal-700 text-white text-sm font-semibold hover:bg-teal-800 shadow-sm">
+              class="min-h-[44px] px-4 rounded-xl bg-teal-700 dark:bg-teal-600 text-white text-sm font-semibold hover:bg-teal-800 dark:hover:bg-teal-500 shadow-sm">
         Generera månadens stående poster
       </button>
     </form>
@@ -59,7 +59,7 @@
     <form method="post" action="/month/{{ year }}/{{ month }}/undo-generated"
           onsubmit="return confirm('Ångra och ta bort alla {{ generated_tx_count }} genererade stående poster för {{ month_name }} {{ year }}? Manuella transaktioner behålls.')">
       <button type="submit"
-              class="min-h-[44px] px-4 rounded-xl border border-rose-300 bg-white text-rose-700 text-sm font-semibold hover:bg-rose-50 shadow-sm">
+              class="min-h-[44px] px-4 rounded-xl border border-rose-300 dark:border-rose-800 bg-white dark:bg-slate-900 text-rose-700 dark:text-rose-400 text-sm font-semibold hover:bg-rose-50 dark:hover:bg-rose-950/50 shadow-sm">
         Ångra genererade poster ({{ generated_tx_count }})
       </button>
     </form>
@@ -68,25 +68,25 @@
 </div>
 
 {% if error %}
-<div class="px-4 py-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-sm">
+<div class="px-4 py-3 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-300 text-sm">
   {{ error }}
 </div>
 {% endif %}
 
 {% if closed_from_label %}
-<div class="px-4 py-3 rounded-xl bg-teal-50 border border-teal-200 text-teal-900 text-sm">
+<div class="px-4 py-3 rounded-xl bg-teal-50 dark:bg-teal-950/50 border border-teal-200 dark:border-teal-800 text-teal-900 dark:text-teal-200 text-sm">
   Budgetperioden <strong>{{ closed_from_label }}</strong> är nu avslutad. <strong>{{ month_name }} {{ year }}</strong> har startat som aktiv budgetperiod — nya utlägg räknas automatiskt hit.
 </div>
 {% endif %}
 
 {% if reopened %}
-<div class="px-4 py-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-sm">
+<div class="px-4 py-3 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200 text-sm">
   Budgetperioden <strong>{{ month_name }} {{ year }}</strong> är återöppnad.
 </div>
 {% endif %}
 
 {% if generated_count is not none %}
-<div class="px-4 py-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-sm flex flex-wrap items-center justify-between gap-2">
+<div class="px-4 py-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 text-sm flex flex-wrap items-center justify-between gap-2">
   <div>
     {% if generated_count > 0 %}
       Skapade <strong>{{ generated_count }}</strong> stående månadsposter för {{ month_name }} {{ year }}.
@@ -98,7 +98,7 @@
   <form method="post" action="/month/{{ year }}/{{ month }}/undo-generated"
         {% if generated_tx_count > generated_count %}onsubmit="return confirm('Ta bort alla {{ generated_tx_count }} genererade stående poster för {{ month_name }} {{ year }}? Manuella transaktioner behålls.')"{% endif %}>
     <button type="submit"
-            class="min-h-[36px] px-3 rounded-lg border border-emerald-300 bg-white text-emerald-900 text-xs font-semibold hover:bg-emerald-100">
+            class="min-h-[36px] px-3 rounded-lg border border-emerald-300 dark:border-emerald-700 bg-white dark:bg-slate-800 text-emerald-900 dark:text-emerald-200 text-xs font-semibold hover:bg-emerald-100 dark:hover:bg-emerald-900/50">
       Ångra
     </button>
   </form>
@@ -107,7 +107,7 @@
 {% endif %}
 
 {% if undone_count is not none %}
-<div class="px-4 py-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-sm">
+<div class="px-4 py-3 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200 text-sm">
   {% if undone_count > 0 %}
     Ångrade och tog bort <strong>{{ undone_count }}</strong> genererade stående poster för {{ month_name }} {{ year }}.
   {% else %}
@@ -118,93 +118,93 @@
 
 <!-- Översiktskort -->
 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-  <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
-    <p class="text-xs font-medium text-slate-500 uppercase">Inkomster</p>
-    <p class="text-2xl font-bold text-emerald-700 mt-1">{{ rec.total_income|sek }}</p>
-    <p class="text-xs text-slate-500 mt-2">
+  <div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm">
+    <p class="text-xs font-medium text-slate-500 dark:text-slate-400 uppercase">Inkomster</p>
+    <p class="text-2xl font-bold text-emerald-700 dark:text-emerald-400 mt-1">{{ rec.total_income|sek }}</p>
+    <p class="text-xs text-slate-500 dark:text-slate-400 mt-2">
       Stående: {{ rec.fixed_income|sek }} · Rörliga: {{ rec.variable_income|sek }}
     </p>
   </div>
-  <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
-    <p class="text-xs font-medium text-slate-500 uppercase">Budgeterade hushållsutgifter</p>
-    <p class="text-2xl font-bold text-rose-700 mt-1">{{ rec.budgeted_shared_expenses|sek }}</p>
-    <p class="text-xs text-slate-500 mt-2">
+  <div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm">
+    <p class="text-xs font-medium text-slate-500 dark:text-slate-400 uppercase">Budgeterade hushållsutgifter</p>
+    <p class="text-2xl font-bold text-rose-700 dark:text-rose-400 mt-1">{{ rec.budgeted_shared_expenses|sek }}</p>
+    <p class="text-xs text-slate-500 dark:text-slate-400 mt-2">
       Faktisk förbrukning: {{ rec.shared_expenses_total|sek }}
       {% if rec.envelopes_budget_total > 0 %}· Kuvertbudget: {{ rec.envelopes_budget_total|sek }}{% endif %}
     </p>
   </div>
-  <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
-    <p class="text-xs font-medium text-slate-500 uppercase">Avsättningar &amp; Amortering</p>
-    <p class="text-2xl font-bold text-indigo-700 mt-1">{{ (rec.allocations_total + rec.amortizations_total)|sek }}</p>
-    <p class="text-xs text-slate-500 mt-2">
+  <div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm">
+    <p class="text-xs font-medium text-slate-500 dark:text-slate-400 uppercase">Avsättningar &amp; Amortering</p>
+    <p class="text-2xl font-bold text-indigo-700 dark:text-indigo-400 mt-1">{{ (rec.allocations_total + rec.amortizations_total)|sek }}</p>
+    <p class="text-xs text-slate-500 dark:text-slate-400 mt-2">
       Sparande: {{ rec.allocations_total|sek }} · Amortering: {{ rec.amortizations_total|sek }}
     </p>
   </div>
-  <div class="bg-emerald-50 rounded-xl border border-emerald-200 p-4 shadow-sm">
-    <p class="text-xs font-medium text-emerald-800 uppercase">Fickpengar vardera</p>
-    <p class="text-2xl font-bold text-emerald-900 mt-1">{{ rec.allowance_per_person|sek }}</p>
-    <p class="text-xs text-emerald-800/80 mt-2">
+  <div class="bg-emerald-50 dark:bg-emerald-950/40 rounded-xl border border-emerald-200 dark:border-emerald-800/80 p-4 shadow-sm">
+    <p class="text-xs font-medium text-emerald-800 dark:text-emerald-300 uppercase">Fickpengar vardera</p>
+    <p class="text-2xl font-bold text-emerald-900 dark:text-emerald-200 mt-1">{{ rec.allowance_per_person|sek }}</p>
+    <p class="text-xs text-emerald-800/80 dark:text-emerald-300/80 mt-2">
       Att dela på två: {{ rec.disposable_shared|sek }}
     </p>
   </div>
 </div>
 
 <!-- Överföringschecklista från Gemensamma kontot -->
-<section class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 sm:p-5 space-y-4">
+<section class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm p-4 sm:p-5 space-y-4">
   <div class="flex flex-wrap items-center justify-between gap-3">
     <div>
-      <h2 class="text-base font-semibold text-slate-900">Överföringschecklista från Gemensamma kontot</h2>
-      <p class="text-xs text-slate-500">
+      <h2 class="text-base font-semibold text-slate-900 dark:text-slate-100">Överföringschecklista från Gemensamma kontot</h2>
+      <p class="text-xs text-slate-500 dark:text-slate-400">
         Ej kvittade hushållsutlägg från privat konto ersätts till 100 % ovanpå fickpengarna. Bocka av utlägg som redan överförts i listan nedan.
       </p>
     </div>
     <form method="get" action="/month/{{ year }}/{{ month }}" class="flex items-center gap-2">
-      <label for="allowance" class="text-xs text-slate-600 whitespace-nowrap">Justera fickpengar:</label>
+      <label for="allowance" class="text-xs text-slate-600 dark:text-slate-400 whitespace-nowrap">Justera fickpengar:</label>
       <input id="allowance" name="allowance" type="text" inputmode="decimal"
              value="{{ allowance_input }}"
              placeholder="{{ rec.allowance_per_person|dec_input }}"
-             class="w-28 min-h-[44px] rounded-lg border border-slate-300 px-2.5 text-sm" />
+             class="w-28 min-h-[44px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 px-2.5 text-sm" />
       <button type="submit"
-              class="min-h-[44px] px-3 rounded-lg border border-slate-300 bg-slate-50 text-xs font-medium text-slate-700 hover:bg-slate-100">
+              class="min-h-[44px] px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700">
         Beräkna
       </button>
     </form>
   </div>
 
   <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-    <div class="rounded-xl bg-teal-50 border border-teal-200 p-4">
-      <p class="text-xs font-medium text-teal-800">→ Överföring till {{ settings.user_a_name }}</p>
-      <p class="text-2xl font-bold text-teal-900 mt-1">{{ rec.transfer_to_a|sek }}</p>
-      <p class="text-xs text-teal-800/80 mt-2">
+    <div class="rounded-xl bg-teal-50 dark:bg-teal-950/40 border border-teal-200 dark:border-teal-800/80 p-4">
+      <p class="text-xs font-medium text-teal-800 dark:text-teal-300">→ Överföring till {{ settings.user_a_name }}</p>
+      <p class="text-2xl font-bold text-teal-900 dark:text-teal-100 mt-1">{{ rec.transfer_to_a|sek }}</p>
+      <p class="text-xs text-teal-800/80 dark:text-teal-300/80 mt-2">
         Fickpengar {{ rec.allowance_per_person|sek }} + utlägg {{ rec.outlay_a|sek }}
         {% if rec.personal_a_from_shared > 0 %} − eget från gem. {{ rec.personal_a_from_shared|sek }}{% endif %}
       </p>
       {% if rec.settled_outlay_a > 0 %}
-      <p class="text-xs text-emerald-800 mt-1">
+      <p class="text-xs text-emerald-800 dark:text-emerald-300 mt-1">
         Redan kvittade utlägg: {{ rec.settled_outlay_a|sek }} ✓
       </p>
       {% endif %}
       {% if rec.settled_shared_to_a > 0 %}
-      <p class="text-xs text-teal-900 font-medium mt-1">
+      <p class="text-xs text-teal-900 dark:text-teal-200 font-medium mt-1">
         Kvar efter överföring ({{ rec.settled_shared_to_a|sek }}): {{ rec.remaining_transfer_to_a|sek }}
       </p>
       {% endif %}
     </div>
 
-    <div class="rounded-xl bg-sky-50 border border-sky-200 p-4">
-      <p class="text-xs font-medium text-sky-800">→ Överföring till {{ settings.user_b_name }}</p>
-      <p class="text-2xl font-bold text-sky-900 mt-1">{{ rec.transfer_to_b|sek }}</p>
-      <p class="text-xs text-sky-800/80 mt-2">
+    <div class="rounded-xl bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800/80 p-4">
+      <p class="text-xs font-medium text-sky-800 dark:text-sky-300">→ Överföring till {{ settings.user_b_name }}</p>
+      <p class="text-2xl font-bold text-sky-900 dark:text-sky-100 mt-1">{{ rec.transfer_to_b|sek }}</p>
+      <p class="text-xs text-sky-800/80 dark:text-sky-300/80 mt-2">
         Fickpengar {{ rec.allowance_per_person|sek }} + utlägg {{ rec.outlay_b|sek }}
         {% if rec.personal_b_from_shared > 0 %} − eget från gem. {{ rec.personal_b_from_shared|sek }}{% endif %}
       </p>
       {% if rec.settled_outlay_b > 0 %}
-      <p class="text-xs text-emerald-800 mt-1">
+      <p class="text-xs text-emerald-800 dark:text-emerald-300 mt-1">
         Redan kvittade utlägg: {{ rec.settled_outlay_b|sek }} ✓
       </p>
       {% endif %}
       {% if rec.settled_shared_to_b > 0 %}
-      <p class="text-xs text-sky-900 font-medium mt-1">
+      <p class="text-xs text-sky-900 dark:text-sky-200 font-medium mt-1">
         Kvar efter överföring ({{ rec.settled_shared_to_b|sek }}): {{ rec.remaining_transfer_to_b|sek }}
       </p>
       {% endif %}
@@ -215,18 +215,18 @@
   {% if rec.envelopes %}
   <div class="space-y-2">
     <div class="flex items-center justify-between gap-2">
-      <h3 class="text-xs font-semibold uppercase tracking-wide text-slate-500">Utjämningskuvert (t.ex. Driftskostnadskonto)</h3>
-      <a href="/categories" class="text-xs font-medium text-teal-700 hover:underline">Hantera / Pausa kuvert →</a>
+      <h3 class="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Utjämningskuvert (t.ex. Driftskostnadskonto)</h3>
+      <a href="/categories" class="text-xs font-medium text-teal-700 dark:text-teal-400 hover:underline">Hantera / Pausa kuvert →</a>
     </div>
     <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
       {% for env in rec.envelopes %}
-      <div class="rounded-xl border {% if env.transfer_amount >= 0 %}border-amber-200 bg-amber-50/70{% else %}border-rose-200 bg-rose-50/70{% endif %} p-4">
+      <div class="rounded-xl border {% if env.transfer_amount >= 0 %}border-amber-200 dark:border-amber-800/80 bg-amber-50/70 dark:bg-amber-950/30{% else %}border-rose-200 dark:border-rose-800/80 bg-rose-50/70 dark:bg-rose-950/30{% endif %} p-4">
         <div class="flex items-start justify-between gap-2">
           <div>
-            <p class="text-sm font-semibold text-slate-900">{{ env.envelope.name }}</p>
-            <p class="text-xs text-slate-600">Grupp: {{ env.envelope.group_name }}</p>
+            <p class="text-sm font-semibold text-slate-900 dark:text-slate-100">{{ env.envelope.name }}</p>
+            <p class="text-xs text-slate-600 dark:text-slate-400">Grupp: {{ env.envelope.group_name }}</p>
           </div>
-          <span class="text-lg font-bold {% if env.transfer_amount >= 0 %}text-amber-900{% else %}text-rose-800{% endif %}">
+          <span class="text-lg font-bold {% if env.transfer_amount >= 0 %}text-amber-900 dark:text-amber-300{% else %}text-rose-800 dark:text-rose-300{% endif %}">
             {% if env.transfer_amount >= 0 %}
               → {{ env.transfer_amount|sek }}
             {% else %}
@@ -234,7 +234,7 @@
             {% endif %}
           </span>
         </div>
-        <p class="text-xs text-slate-700 mt-2">
+        <p class="text-xs text-slate-700 dark:text-slate-300 mt-2">
           {% if env.envelope.direct_debit %}
             Fast överföring {{ env.budgeted_amount|sek }} (räkningar dras direkt: {{ env.actual_expenses|sek }})
           {% elif env.transfer_amount >= 0 %}
@@ -243,9 +243,9 @@
             Ta tillbaka från {{ env.envelope.name }}: faktiska räkningar {{ env.actual_expenses|sek }} översteg budget {{ env.budgeted_amount|sek }}
           {% endif %}
         </p>
-        <div class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600 mt-2 pt-2 border-t border-slate-200/80">
-          <span>Beräknat saldo: <strong class="text-slate-900">{{ env.current_balance|sek }}</strong></span>
-          <span>Snitt ({{ env.rolling_months_count }} mån): <strong>{{ env.rolling_avg_monthly|sek }}/mån</strong></span>
+        <div class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600 dark:text-slate-400 mt-2 pt-2 border-t border-slate-200/80 dark:border-slate-700/70">
+          <span>Beräknat saldo: <strong class="text-slate-900 dark:text-slate-100">{{ env.current_balance|sek }}</strong></span>
+          <span>Snitt ({{ env.rolling_months_count }} mån): <strong class="text-slate-900 dark:text-slate-100">{{ env.rolling_avg_monthly|sek }}/mån</strong></span>
         </div>
       </div>
       {% endfor %}
@@ -256,15 +256,15 @@
   <!-- Överföringar till Avsättningar / Sparande -->
   {% if rec.allocation_items %}
   <div class="space-y-2">
-    <h3 class="text-xs font-semibold uppercase tracking-wide text-slate-500">Avsättningar & sparkonton</h3>
+    <h3 class="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Avsättningar & sparkonton</h3>
     <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
       {% for item in rec.allocation_items %}
-      <div class="rounded-lg border border-indigo-200 bg-indigo-50/50 px-3 py-2.5 flex items-center justify-between text-sm">
+      <div class="rounded-lg border border-indigo-200 dark:border-indigo-800/80 bg-indigo-50/50 dark:bg-indigo-950/30 px-3 py-2.5 flex items-center justify-between text-sm">
         <div>
-          <span class="font-medium text-slate-900">→ {{ item.category_name }}</span>
-          <span class="block text-xs text-slate-500">{{ item.group_name }}</span>
+          <span class="font-medium text-slate-900 dark:text-slate-100">→ {{ item.category_name }}</span>
+          <span class="block text-xs text-slate-500 dark:text-slate-400">{{ item.group_name }}</span>
         </div>
-        <span class="font-semibold text-indigo-900">{{ item.amount|sek }}</span>
+        <span class="font-semibold text-indigo-900 dark:text-indigo-300">{{ item.amount|sek }}</span>
       </div>
       {% endfor %}
     </div>
@@ -272,12 +272,12 @@
   {% endif %}
 
   <!-- Kontrollrad (= 0 kr) -->
-  <div class="rounded-xl bg-slate-50 border border-slate-200 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-sm">
-    <div class="text-slate-700">
+  <div class="rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-sm">
+    <div class="text-slate-700 dark:text-slate-300">
       Stannar på Gemensamma kontot för månadens räkningar:
-      <strong class="text-slate-900">{{ rec.shared_account_bills|sek }}</strong>
+      <strong class="text-slate-900 dark:text-slate-100">{{ rec.shared_account_bills|sek }}</strong>
     </div>
-    <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold {% if rec.reconciliation_check == 0 %}bg-emerald-100 text-emerald-800{% else %}bg-amber-100 text-amber-800{% endif %}">
+    <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold {% if rec.reconciliation_check == 0 %}bg-emerald-100 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300{% else %}bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-300{% endif %}">
       Kontroll: {{ rec.reconciliation_check|sek }}
       {% if rec.reconciliation_check == 0 %}✓{% endif %}
     </div>
@@ -289,30 +289,30 @@
 
 <!-- Öppna utlägg som ersätts av tredje part (t.ex. jobb) -->
 {% if rec.open_reimbursables %}
-<section class="bg-white rounded-xl border border-amber-200 shadow-sm p-4 sm:p-5 space-y-3">
+<section class="bg-white dark:bg-slate-900 rounded-xl border border-amber-200 dark:border-amber-800/80 shadow-sm p-4 sm:p-5 space-y-3">
   <div class="flex items-center justify-between gap-2">
     <div>
-      <h2 class="text-base font-semibold text-slate-900">Väntar på ersättning ({{ rec.open_reimbursables|length }})</h2>
-      <p class="text-xs text-slate-500">Utlägg som ersätts av annan (t.ex. arbetsgivare) – påverkar inte fickpengarna.</p>
+      <h2 class="text-base font-semibold text-slate-900 dark:text-slate-100">Väntar på ersättning ({{ rec.open_reimbursables|length }})</h2>
+      <p class="text-xs text-slate-500 dark:text-slate-400">Utlägg som ersätts av annan (t.ex. arbetsgivare) – påverkar inte fickpengarna.</p>
     </div>
-    <span class="text-lg font-bold text-amber-800">{{ rec.open_reimbursables_total|sek }}</span>
+    <span class="text-lg font-bold text-amber-800 dark:text-amber-300">{{ rec.open_reimbursables_total|sek }}</span>
   </div>
-  <ul class="divide-y divide-slate-100">
+  <ul class="divide-y divide-slate-100 dark:divide-slate-800">
     {% for rtx in rec.open_reimbursables %}
     <li class="py-2.5 flex flex-wrap items-center justify-between gap-2 text-sm">
       <div>
-        <span class="font-medium text-slate-900">{{ rtx.note or rtx.category.name }}</span>
-        <span class="text-xs text-slate-500 ml-2">
+        <span class="font-medium text-slate-900 dark:text-slate-100">{{ rtx.note or rtx.category.name }}</span>
+        <span class="text-xs text-slate-500 dark:text-slate-400 ml-2">
           {{ rtx.date }} · {{ account_labels[rtx.account] }}
           {% if rtx.payment_method %} · {{ payment_method_labels.get(rtx.payment_method, rtx.payment_method) }}{% endif %}
         </span>
       </div>
       <div class="flex items-center gap-3">
-        <span class="font-semibold">{{ rtx.amount|sek }}</span>
+        <span class="font-semibold text-slate-900 dark:text-slate-100">{{ rtx.amount|sek }}</span>
         <form method="post" action="/transactions/{{ rtx.id }}/toggle-reimbursed">
           <input type="hidden" name="redirect_to" value="/month/{{ year }}/{{ month }}" />
           <button type="submit"
-                  class="min-h-[40px] px-3 rounded-lg bg-emerald-700 text-white text-xs font-medium hover:bg-emerald-800">
+                  class="min-h-[40px] px-3 rounded-lg bg-emerald-700 dark:bg-emerald-600 text-white text-xs font-medium hover:bg-emerald-800 dark:hover:bg-emerald-500">
             Markera ersatt
           </button>
         </form>
@@ -324,39 +324,39 @@
 {% endif %}
 
 <!-- Skuldregleringar / Överföringar (full CRUD) -->
-<section class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 sm:p-5 space-y-4">
-  <h2 class="text-base font-semibold text-slate-900">
+<section class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm p-4 sm:p-5 space-y-4">
+  <h2 class="text-base font-semibold text-slate-900 dark:text-slate-100">
     {% if editing_settlement %}Redigera reglering / överföring{% else %}Logga reglering / överföring{% endif %}
   </h2>
   <form method="post"
         action="{% if editing_settlement %}/month/{{ year }}/{{ month }}/settlements/{{ editing_settlement.id }}{% else %}/month/{{ year }}/{{ month }}/settlements{% endif %}"
         class="grid grid-cols-1 sm:grid-cols-6 gap-2.5">
     <input type="date" name="date" value="{{ editing_settlement.date if editing_settlement else default_settlement_date }}" required
-           class="min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm" />
-    <select name="from_user" required class="min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm">
+           class="min-h-[44px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 px-3 text-sm" />
+    <select name="from_user" required class="min-h-[44px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 px-3 text-sm">
       {% for key, label in account_labels.items() %}
       <option value="{{ key }}" {% if editing_settlement and editing_settlement.from_user == key %}selected{% endif %}>{{ label }}</option>
       {% endfor %}
     </select>
-    <select name="to_user" required class="min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm">
+    <select name="to_user" required class="min-h-[44px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 px-3 text-sm">
       {% for key, label in account_labels.items() %}
       <option value="{{ key }}" {% if editing_settlement and editing_settlement.to_user == key %}selected{% elif not editing_settlement and key == 'user_a' %}selected{% endif %}>→ {{ label }}</option>
       {% endfor %}
     </select>
     <input type="text" inputmode="decimal" name="amount" required placeholder="Belopp (kr)"
            value="{{ editing_settlement.amount|dec_input if editing_settlement else '' }}"
-           class="min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm" />
+           class="min-h-[44px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 px-3 text-sm" />
     <input type="text" name="note" placeholder="t.ex. Swish avstämning"
            value="{{ editing_settlement.note or '' if editing_settlement else '' }}"
-           class="min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm" />
+           class="min-h-[44px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 px-3 text-sm" />
     <div class="flex gap-2">
       <button type="submit"
-              class="flex-1 min-h-[44px] px-4 rounded-lg bg-slate-900 text-white text-sm font-medium hover:bg-slate-800">
+              class="flex-1 min-h-[44px] px-4 rounded-lg bg-slate-900 dark:bg-slate-200 text-white dark:text-slate-900 text-sm font-medium hover:bg-slate-800 dark:hover:bg-white">
         {% if editing_settlement %}Uppdatera{% else %}Spara{% endif %}
       </button>
       {% if editing_settlement %}
       <a href="/month/{{ year }}/{{ month }}"
-         class="min-h-[44px] inline-flex items-center px-3 rounded-lg border border-slate-300 text-xs font-medium text-slate-700 hover:bg-slate-50">
+         class="min-h-[44px] inline-flex items-center px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700">
         Avbryt
       </a>
       {% endif %}
@@ -364,21 +364,21 @@
   </form>
 
   {% if settlements %}
-  <ul class="divide-y divide-slate-100 border-t border-slate-100 pt-2">
+  <ul class="divide-y divide-slate-100 dark:divide-slate-800 border-t border-slate-100 dark:border-slate-800 pt-2">
     {% for s in settlements %}
     <li class="py-2.5 flex flex-wrap items-center justify-between gap-2 text-sm">
       <div>
-        <span class="font-medium">{{ account_labels[s.from_user] }} → {{ account_labels[s.to_user] }}</span>
-        <span class="text-xs text-slate-500 ml-2">{{ s.date }}{% if s.note %} · {{ s.note }}{% endif %}</span>
+        <span class="font-medium text-slate-900 dark:text-slate-100">{{ account_labels[s.from_user] }} → {{ account_labels[s.to_user] }}</span>
+        <span class="text-xs text-slate-500 dark:text-slate-400 ml-2">{{ s.date }}{% if s.note %} · {{ s.note }}{% endif %}</span>
       </div>
       <div class="flex items-center gap-2">
-        <span class="font-semibold mr-1">{{ s.amount|sek }}</span>
+        <span class="font-semibold text-slate-900 dark:text-slate-100 mr-1">{{ s.amount|sek }}</span>
         <a href="/month/{{ year }}/{{ month }}?edit_settlement_id={{ s.id }}"
-           class="inline-flex items-center min-h-[40px] px-2.5 rounded-lg border border-slate-200 text-xs text-slate-700 hover:bg-slate-100">
+           class="inline-flex items-center min-h-[40px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800">
           Ändra
         </a>
         <form method="post" action="/month/{{ year }}/{{ month }}/settlements/{{ s.id }}/delete">
-          <button type="submit" class="min-h-[40px] px-2.5 rounded-lg border border-rose-200 text-xs text-rose-700 hover:bg-rose-50">
+          <button type="submit" class="min-h-[40px] px-2.5 rounded-lg border border-rose-200 dark:border-rose-900/80 text-xs text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50">
             Ta bort
           </button>
         </form>
@@ -390,13 +390,13 @@
 </section>
 
 <!-- Månadens transaktioner med betalsätts- och kontofilter -->
-<section class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-  <div class="px-4 py-3 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
-    <h2 class="font-semibold text-slate-900">Transaktioner i {{ month_name }} ({{ transactions|length }})</h2>
+<section class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+  <div class="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+    <h2 class="font-semibold text-slate-900 dark:text-slate-100">Transaktioner i {{ month_name }} ({{ transactions|length }})</h2>
     <div class="flex flex-wrap items-center gap-2">
       <form method="get" action="/month/{{ year }}/{{ month }}" class="flex flex-wrap items-center gap-2">
         <select name="payment_method" onchange="this.form.submit()"
-                class="min-h-[40px] rounded-lg border border-slate-300 bg-white px-2.5 text-xs">
+                class="min-h-[40px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 px-2.5 text-xs">
           <option value="">Alla betalsätt</option>
           {% for key, label in payment_method_labels.items() %}
             {% if key %}
@@ -405,28 +405,28 @@
           {% endfor %}
         </select>
         <select name="account" onchange="this.form.submit()"
-                class="min-h-[40px] rounded-lg border border-slate-300 bg-white px-2.5 text-xs">
+                class="min-h-[40px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 px-2.5 text-xs">
           <option value="">Alla konton</option>
           {% for key, label in account_labels.items() %}
           <option value="{{ key }}" {% if account_filter == key %}selected{% endif %}>{{ label }}</option>
           {% endfor %}
         </select>
         {% if payment_method_filter or account_filter %}
-        <a href="/month/{{ year }}/{{ month }}" class="text-xs text-rose-700 hover:underline px-1">Rensa filter</a>
+        <a href="/month/{{ year }}/{{ month }}" class="text-xs text-rose-700 dark:text-rose-400 hover:underline px-1">Rensa filter</a>
         {% endif %}
       </form>
-      <a href="/register" class="text-xs font-medium text-teal-700 hover:underline">+ Ny transaktion</a>
+      <a href="/register" class="text-xs font-medium text-teal-700 dark:text-teal-400 hover:underline">+ Ny transaktion</a>
     </div>
   </div>
   {% if transactions %}
-  <ul class="divide-y divide-slate-100">
+  <ul class="divide-y divide-slate-100 dark:divide-slate-800">
     {% for tx in transactions %}
       {% set source = 'month' %}
       {% include "partials/transaction_row.html" %}
     {% endfor %}
   </ul>
   {% else %}
-  <p class="p-6 text-sm text-slate-500 text-center">Inga transaktioner matchar filtret denna månad.</p>
+  <p class="p-6 text-sm text-slate-500 dark:text-slate-400 text-center">Inga transaktioner matchar filtret denna månad.</p>
   {% endif %}
 </section>
 {% endblock %}

@@ -45,6 +45,14 @@ Feature: Application setup and PWA support
     Then the account labels should display "Gemensamt konto", "Alex", and "Sam"
     And the split labels should display "50/50 (Gemensamt)", "100% Alex", and "100% Sam"
 
+  # Covered by: tests/test_health.py::test_dark_mode_toggle_and_persistence_config
+  @verified @theme
+  Scenario: Users can toggle dark mode and remember their last selected mode independently of OS settings
+    When I open any application page
+    Then a theme toggle button should be visible in the header
+    And the application should default to light mode without reading operating system color scheme preferences
+    And toggling dark mode should persist the selected theme per user in browser localStorage across reloads and page navigations
+
   @not_implemented @pwa
   Scenario: Offline PWA caching via a service worker
     When I inspect the static PWA assets

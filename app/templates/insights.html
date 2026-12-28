@@ -8,8 +8,8 @@
 {% block content %}
 <div class="flex flex-wrap items-center justify-between gap-3">
   <div>
-    <h1 class="text-xl font-bold text-slate-900">Insikter – {{ report.period_label }}</h1>
-    <p class="text-xs text-slate-500">
+    <h1 class="text-xl font-bold text-slate-900 dark:text-slate-100">Insikter – {{ report.period_label }}</h1>
+    <p class="text-xs text-slate-500 dark:text-slate-400">
       Jämfört med {{ report.previous_label }} ({{ report.prev_start_date }} – {{ report.prev_end_date }}).
       Skiljer tydligt på rena utgifter (&quot;pengar i sjön&quot; inkl. ränta) och förmögenhetsbygge (sparande + amortering).
     </p>
@@ -17,14 +17,14 @@
 
   <form method="get" action="/insights" class="flex flex-wrap items-center gap-2">
     <select name="period" onchange="this.form.submit()"
-            class="min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm">
+            class="min-h-[44px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 px-3 text-sm">
       <option value="month" {% if report.period_type == 'month' %}selected{% endif %}>Månad</option>
       <option value="quarter" {% if report.period_type == 'quarter' %}selected{% endif %}>Kvartal</option>
       <option value="year" {% if report.period_type == 'year' %}selected{% endif %}>År</option>
     </select>
 
     <select name="year" onchange="this.form.submit()"
-            class="min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm">
+            class="min-h-[44px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 px-3 text-sm">
       {% for y in years %}
       <option value="{{ y }}" {% if report.year == y %}selected{% endif %}>{{ y }}</option>
       {% endfor %}
@@ -32,14 +32,14 @@
 
     {% if report.period_type == 'month' %}
     <select name="month" onchange="this.form.submit()"
-            class="min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm">
+            class="min-h-[44px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 px-3 text-sm">
       {% for m in range(1, 13) %}
       <option value="{{ m }}" {% if report.month == m %}selected{% endif %}>{{ swedish_months[m] }}</option>
       {% endfor %}
     </select>
     {% elif report.period_type == 'quarter' %}
     <select name="quarter" onchange="this.form.submit()"
-            class="min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm">
+            class="min-h-[44px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 px-3 text-sm">
       {% for q in range(1, 5) %}
       <option value="{{ q }}" {% if report.quarter == q %}selected{% endif %}>Q{{ q }}</option>
       {% endfor %}
@@ -50,41 +50,41 @@
 
 <!-- Holistiska KPI-kort: Inkomster + Tre pelare + Förmögenhetsbygge -->
 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-  <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
-    <p class="text-xs text-slate-500">Inkomster</p>
-    <p class="text-xl font-bold text-emerald-700 mt-1">{{ report.total_income|sek }}</p>
-    <p class="text-xs text-slate-500 mt-1">
+  <div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm">
+    <p class="text-xs text-slate-500 dark:text-slate-400">Inkomster</p>
+    <p class="text-xl font-bold text-emerald-700 dark:text-emerald-400 mt-1">{{ report.total_income|sek }}</p>
+    <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">
       Föreg.: {{ report.prev_income|sek }}
       {% if report.income_delta_pct is not none %}({{ '%+.1f'|format(report.income_delta_pct) }} %){% endif %}
     </p>
   </div>
-  <div class="bg-rose-50/70 rounded-xl border border-rose-200 p-4 shadow-sm">
-    <p class="text-xs font-medium text-rose-800">Rena utgifter (&quot;Pengar i sjön&quot;)</p>
-    <p class="text-xl font-bold text-rose-700 mt-1">{{ report.total_expenses|sek }}</p>
-    <p class="text-xs text-rose-800/80 mt-1">
+  <div class="bg-rose-50/70 dark:bg-rose-950/40 rounded-xl border border-rose-200 dark:border-rose-800/80 p-4 shadow-sm">
+    <p class="text-xs font-medium text-rose-800 dark:text-rose-300">Rena utgifter (&quot;Pengar i sjön&quot;)</p>
+    <p class="text-xl font-bold text-rose-700 dark:text-rose-300 mt-1">{{ report.total_expenses|sek }}</p>
+    <p class="text-xs text-rose-800/80 dark:text-rose-300/80 mt-1">
       {{ report.consumption_share_pct }} % av utflöde · Föreg.: {{ report.prev_expenses|sek }}
     </p>
   </div>
-  <div class="bg-indigo-50/70 rounded-xl border border-indigo-200 p-4 shadow-sm">
-    <p class="text-xs font-medium text-indigo-800">Avsättningar / Sparande</p>
-    <p class="text-xl font-bold text-indigo-700 mt-1">{{ report.total_allocations|sek }}</p>
-    <p class="text-xs text-indigo-800/80 mt-1">
+  <div class="bg-indigo-50/70 dark:bg-indigo-950/40 rounded-xl border border-indigo-200 dark:border-indigo-800/80 p-4 shadow-sm">
+    <p class="text-xs font-medium text-indigo-800 dark:text-indigo-300">Avsättningar / Sparande</p>
+    <p class="text-xl font-bold text-indigo-700 dark:text-indigo-300 mt-1">{{ report.total_allocations|sek }}</p>
+    <p class="text-xs text-indigo-800/80 dark:text-indigo-300/80 mt-1">
       Föreg.: {{ report.prev_allocations|sek }}
       {% if report.allocations_delta_pct is not none %}({{ '%+.1f'|format(report.allocations_delta_pct) }} %){% endif %}
     </p>
   </div>
-  <div class="bg-cyan-50/70 rounded-xl border border-cyan-200 p-4 shadow-sm">
-    <p class="text-xs font-medium text-cyan-800">Avbetalningar / Amortering</p>
-    <p class="text-xl font-bold text-cyan-800 mt-1">{{ report.total_amortizations|sek }}</p>
-    <p class="text-xs text-cyan-800/80 mt-1">
+  <div class="bg-cyan-50/70 dark:bg-cyan-950/40 rounded-xl border border-cyan-200 dark:border-cyan-800/80 p-4 shadow-sm">
+    <p class="text-xs font-medium text-cyan-800 dark:text-cyan-300">Avbetalningar / Amortering</p>
+    <p class="text-xl font-bold text-cyan-800 dark:text-cyan-300 mt-1">{{ report.total_amortizations|sek }}</p>
+    <p class="text-xs text-cyan-800/80 dark:text-cyan-300/80 mt-1">
       Föreg.: {{ report.prev_amortizations|sek }}
       {% if report.amortizations_delta_pct is not none %}({{ '%+.1f'|format(report.amortizations_delta_pct) }} %){% endif %}
     </p>
   </div>
-  <div class="bg-teal-50 rounded-xl border border-teal-200 p-4 shadow-sm">
-    <p class="text-xs font-semibold text-teal-800">Förmögenhetsbygge totalt</p>
-    <p class="text-xl font-bold text-teal-900 mt-1">{{ report.wealth_building_total|sek }}</p>
-    <p class="text-xs text-teal-800/90 mt-1">
+  <div class="bg-teal-50 dark:bg-teal-950/40 rounded-xl border border-teal-200 dark:border-teal-800/80 p-4 shadow-sm">
+    <p class="text-xs font-semibold text-teal-800 dark:text-teal-300">Förmögenhetsbygge totalt</p>
+    <p class="text-xl font-bold text-teal-900 dark:text-teal-200 mt-1">{{ report.wealth_building_total|sek }}</p>
+    <p class="text-xs text-teal-800/90 dark:text-teal-300/80 mt-1">
       {{ report.wealth_share_pct }} % av utflöde
       {% if report.wealth_of_income_pct is not none %} · {{ report.wealth_of_income_pct }} % av inkomst{% endif %}
     </p>
@@ -93,49 +93,49 @@
 
 <!-- Aktuellt förmögenhetsläge (Sparkonton + Skulder över tid) -->
 {% if savings_summaries or loan_summaries %}
-<section class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 sm:p-5 space-y-3">
+<section class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm p-4 sm:p-5 space-y-3">
   <div class="flex flex-wrap items-center justify-between gap-2">
     <div>
-      <h2 class="text-base font-semibold text-slate-900">Aktuellt förmögenhetsläge</h2>
-      <p class="text-xs text-slate-500">Ackumulerade saldon på era sparkonton och lån idag.</p>
+      <h2 class="text-base font-semibold text-slate-900 dark:text-slate-100">Aktuellt förmögenhetsläge</h2>
+      <p class="text-xs text-slate-500 dark:text-slate-400">Ackumulerade saldon på era sparkonton och lån idag.</p>
     </div>
-    <a href="/loans" class="text-xs font-medium text-teal-700 hover:underline">Hantera på Spar &amp; Lån →</a>
+    <a href="/loans" class="text-xs font-medium text-teal-700 dark:text-teal-400 hover:underline">Hantera på Spar &amp; Lån →</a>
   </div>
 
   <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-    <div class="rounded-xl bg-indigo-50/60 border border-indigo-100 p-3.5">
-      <p class="text-xs text-indigo-800">Totalt sparat på sparkonton</p>
-      <p class="text-xl font-bold text-indigo-900 mt-0.5">{{ total_saved|sek }}</p>
+    <div class="rounded-xl bg-indigo-50/60 dark:bg-indigo-950/40 border border-indigo-100 dark:border-indigo-800/80 p-3.5">
+      <p class="text-xs text-indigo-800 dark:text-indigo-300">Totalt sparat på sparkonton</p>
+      <p class="text-xl font-bold text-indigo-900 dark:text-indigo-200 mt-0.5">{{ total_saved|sek }}</p>
       {% if savings_summaries %}
-      <ul class="mt-2 space-y-1 text-xs text-slate-600">
+      <ul class="mt-2 space-y-1 text-xs text-slate-600 dark:text-slate-400">
         {% for ss in savings_summaries %}
         <li class="flex justify-between">
           <span>{{ ss.account.name }}</span>
-          <strong class="text-slate-900">{{ ss.current_balance|sek }}</strong>
+          <strong class="text-slate-900 dark:text-slate-100">{{ ss.current_balance|sek }}</strong>
         </li>
         {% endfor %}
       </ul>
       {% endif %}
     </div>
-    <div class="rounded-xl bg-slate-50 border border-slate-200 p-3.5">
-      <p class="text-xs text-slate-600">Total kvarvarande skuld</p>
-      <p class="text-xl font-bold text-slate-900 mt-0.5">{{ total_remaining_debt|sek }}</p>
+    <div class="rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 p-3.5">
+      <p class="text-xs text-slate-600 dark:text-slate-400">Total kvarvarande skuld</p>
+      <p class="text-xl font-bold text-slate-900 dark:text-slate-100 mt-0.5">{{ total_remaining_debt|sek }}</p>
       {% if loan_summaries %}
-      <ul class="mt-2 space-y-1 text-xs text-slate-600">
+      <ul class="mt-2 space-y-1 text-xs text-slate-600 dark:text-slate-400">
         {% for ls in loan_summaries %}
         <li class="flex justify-between">
           <span>{{ ls.loan.name }} ({{ ls.paid_percentage }} %)</span>
-          <strong class="text-slate-900">{{ ls.remaining_debt|sek }}</strong>
+          <strong class="text-slate-900 dark:text-slate-100">{{ ls.remaining_debt|sek }}</strong>
         </li>
         {% endfor %}
       </ul>
       {% endif %}
     </div>
-    <div class="rounded-xl bg-emerald-50/60 border border-emerald-100 p-3.5">
-      <p class="text-xs text-emerald-800">Totalt avbetalt på lån</p>
-      <p class="text-xl font-bold text-emerald-900 mt-0.5">{{ total_amortized_all_time|sek }}</p>
-      <p class="text-xs text-emerald-800/80 mt-2">
-        Sparat + avbetalt: <strong>{{ (total_saved + total_amortized_all_time)|sek }}</strong>
+    <div class="rounded-xl bg-emerald-50/60 dark:bg-emerald-950/40 border border-emerald-100 dark:border-emerald-800/80 p-3.5">
+      <p class="text-xs text-emerald-800 dark:text-emerald-300">Totalt avbetalt på lån</p>
+      <p class="text-xl font-bold text-emerald-900 dark:text-emerald-200 mt-0.5">{{ total_amortized_all_time|sek }}</p>
+      <p class="text-xs text-emerald-800/80 dark:text-emerald-300/80 mt-2">
+        Sparat + avbetalt: <strong class="text-emerald-950 dark:text-emerald-100">{{ (total_saved + total_amortized_all_time)|sek }}</strong>
       </p>
     </div>
   </div>
@@ -144,38 +144,38 @@
 
 <!-- Grafer -->
 <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
-  <section class="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
-    <h2 class="text-sm font-semibold text-slate-900 mb-3">Pengar i sjön vs. Förmögenhetsbygge</h2>
+  <section class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm p-4">
+    <h2 class="text-sm font-semibold text-slate-900 dark:text-slate-100 mb-3">Pengar i sjön vs. Förmögenhetsbygge</h2>
     <div class="h-60"><canvas id="wealthSplitChart"></canvas></div>
   </section>
 
-  <section class="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
-    <h2 class="text-sm font-semibold text-slate-900 mb-3">Rena utgifter per grupp</h2>
+  <section class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm p-4">
+    <h2 class="text-sm font-semibold text-slate-900 dark:text-slate-100 mb-3">Rena utgifter per grupp</h2>
     <div class="h-60"><canvas id="groupChart"></canvas></div>
   </section>
 
-  <section class="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
-    <h2 class="text-sm font-semibold text-slate-900 mb-3">Stående vs tillfälliga utgifter</h2>
+  <section class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm p-4">
+    <h2 class="text-sm font-semibold text-slate-900 dark:text-slate-100 mb-3">Stående vs tillfälliga utgifter</h2>
     <div class="h-60"><canvas id="cadenceChart"></canvas></div>
-    <p class="text-xs text-slate-500 text-center mt-2">
+    <p class="text-xs text-slate-500 dark:text-slate-400 text-center mt-2">
       {{ report.fixed_share_pct }} % stående ({{ report.fixed_expenses|sek }}) · {{ report.variable_share_pct }} % tillfälliga ({{ report.variable_expenses|sek }})
     </p>
   </section>
 </div>
 
-<section class="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
-  <h2 class="text-sm font-semibold text-slate-900 mb-3">Utveckling över tid (Inkomster, Rena utgifter &amp; Förmögenhetsbygge)</h2>
+<section class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm p-4">
+  <h2 class="text-sm font-semibold text-slate-900 dark:text-slate-100 mb-3">Utveckling över tid (Inkomster, Rena utgifter &amp; Förmögenhetsbygge)</h2>
   <div class="h-72"><canvas id="trendChart"></canvas></div>
 </section>
 
 <!-- Tabell per grupp -->
-<section class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-  <div class="px-4 py-3 border-b border-slate-100">
-    <h2 class="font-semibold text-slate-900">Summering per utgiftsgrupp (rena utgifter inkl. ränta)</h2>
+<section class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+  <div class="px-4 py-3 border-b border-slate-100 dark:border-slate-800">
+    <h2 class="font-semibold text-slate-900 dark:text-slate-100">Summering per utgiftsgrupp (rena utgifter inkl. ränta)</h2>
   </div>
   <div class="overflow-x-auto">
     <table class="min-w-full text-sm">
-      <thead class="bg-slate-50 text-left text-xs uppercase text-slate-500">
+      <thead class="bg-slate-50 dark:bg-slate-800/70 text-left text-xs uppercase text-slate-500 dark:text-slate-400">
         <tr>
           <th class="px-4 py-3">Grupp</th>
           <th class="px-4 py-3 text-right">{{ report.period_label }}</th>
@@ -184,21 +184,21 @@
           <th class="px-4 py-3 text-right">Andel</th>
         </tr>
       </thead>
-      <tbody class="divide-y divide-slate-100">
+      <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
         {% for g in report.groups %}
         <tr>
-          <td class="px-4 py-3 font-medium">{{ g.group_name }}</td>
-          <td class="px-4 py-3 text-right font-semibold">{{ g.current_amount|sek }}</td>
-          <td class="px-4 py-3 text-right text-slate-500">{{ g.previous_amount|sek }}</td>
-          <td class="px-4 py-3 text-right {% if g.delta_amount > 0 %}text-rose-700{% elif g.delta_amount < 0 %}text-emerald-700{% else %}text-slate-500{% endif %}">
+          <td class="px-4 py-3 font-medium text-slate-900 dark:text-slate-100">{{ g.group_name }}</td>
+          <td class="px-4 py-3 text-right font-semibold text-slate-900 dark:text-slate-100">{{ g.current_amount|sek }}</td>
+          <td class="px-4 py-3 text-right text-slate-500 dark:text-slate-400">{{ g.previous_amount|sek }}</td>
+          <td class="px-4 py-3 text-right {% if g.delta_amount > 0 %}text-rose-700 dark:text-rose-400{% elif g.delta_amount < 0 %}text-emerald-700 dark:text-emerald-400{% else %}text-slate-500 dark:text-slate-400{% endif %}">
             {{ g.delta_amount|sek_signed }}
             {% if g.delta_pct is not none %}<span class="text-xs">({{ '%+.1f'|format(g.delta_pct) }} %)</span>{% endif %}
           </td>
-          <td class="px-4 py-3 text-right text-slate-600">{{ g.share_pct }} %</td>
+          <td class="px-4 py-3 text-right text-slate-600 dark:text-slate-400">{{ g.share_pct }} %</td>
         </tr>
         {% else %}
         <tr>
-          <td colspan="5" class="px-4 py-6 text-center text-slate-500">Ingen utgiftsdata för vald period.</td>
+          <td colspan="5" class="px-4 py-6 text-center text-slate-500 dark:text-slate-400">Ingen utgiftsdata för vald period.</td>
         </tr>
         {% endfor %}
       </tbody>
@@ -210,49 +210,125 @@
 const chartData = {{ chart_data_json|safe }};
 
 if (window.Chart) {
-  new Chart(document.getElementById('wealthSplitChart'), {
+  function getChartPalette() {
+    const isDark = document.documentElement.classList.contains('dark');
+    return {
+      isDark: isDark,
+      textColor: isDark ? '#cbd5e1' : '#334155',
+      gridColor: isDark ? 'rgba(148, 163, 184, 0.16)' : 'rgba(148, 163, 184, 0.25)',
+      doughnutBorder: isDark ? '#0f172a' : '#ffffff',
+      currentBar: isDark ? '#14b8a6' : '#0f766e',
+      prevBar: isDark ? '#475569' : '#cbd5e1',
+    };
+  }
+
+  let palette = getChartPalette();
+
+  const wealthSplitChart = new Chart(document.getElementById('wealthSplitChart'), {
     type: 'doughnut',
     data: {
       labels: chartData.wealth_split.labels,
-      datasets: [{ data: chartData.wealth_split.values, backgroundColor: ['#e11d48', '#4f46e5', '#0891b2'] }]
+      datasets: [{
+        data: chartData.wealth_split.values,
+        backgroundColor: ['#e11d48', '#6366f1', '#0891b2'],
+        borderColor: palette.doughnutBorder,
+        borderWidth: 2
+      }]
     },
-    options: { responsive: true, maintainAspectRatio: false }
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { labels: { color: palette.textColor } } }
+    }
   });
 
-  new Chart(document.getElementById('groupChart'), {
+  const groupChart = new Chart(document.getElementById('groupChart'), {
     type: 'bar',
     data: {
       labels: chartData.groups.labels,
       datasets: [
-        { label: '{{ report.period_label }}', data: chartData.groups.current, backgroundColor: '#0f766e', borderRadius: 6 },
-        { label: '{{ report.previous_label }}', data: chartData.groups.previous, backgroundColor: '#cbd5e1', borderRadius: 6 }
+        { label: '{{ report.period_label }}', data: chartData.groups.current, backgroundColor: palette.currentBar, borderRadius: 6 },
+        { label: '{{ report.previous_label }}', data: chartData.groups.previous, backgroundColor: palette.prevBar, borderRadius: 6 }
       ]
     },
-    options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true } } }
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { labels: { color: palette.textColor } } },
+      scales: {
+        x: { ticks: { color: palette.textColor }, grid: { color: palette.gridColor } },
+        y: { beginAtZero: true, ticks: { color: palette.textColor }, grid: { color: palette.gridColor } }
+      }
+    }
   });
 
-  new Chart(document.getElementById('cadenceChart'), {
+  const cadenceChart = new Chart(document.getElementById('cadenceChart'), {
     type: 'doughnut',
     data: {
       labels: chartData.cadence.labels,
-      datasets: [{ data: chartData.cadence.values, backgroundColor: ['#0f766e', '#f59e0b'] }]
+      datasets: [{
+        data: chartData.cadence.values,
+        backgroundColor: ['#0f766e', '#f59e0b'],
+        borderColor: palette.doughnutBorder,
+        borderWidth: 2
+      }]
     },
-    options: { responsive: true, maintainAspectRatio: false }
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { labels: { color: palette.textColor } } }
+    }
   });
 
-  new Chart(document.getElementById('trendChart'), {
+  const trendChart = new Chart(document.getElementById('trendChart'), {
     type: 'line',
     data: {
       labels: chartData.trend.labels,
       datasets: [
-        { label: 'Inkomster', data: chartData.trend.income, borderColor: '#059669', backgroundColor: 'rgba(5,150,105,0.08)', tension: 0.25 },
-        { label: 'Rena utgifter ("Pengar i sjön")', data: chartData.trend.expenses, borderColor: '#e11d48', backgroundColor: 'rgba(225,29,72,0.08)', tension: 0.25 },
-        { label: 'Förmögenhetsbygge (Spar + Amort.)', data: chartData.trend.wealth_building, borderColor: '#0891b2', backgroundColor: 'rgba(8,145,178,0.08)', tension: 0.25 },
-        { label: 'Sparande', data: chartData.trend.allocations, borderColor: '#4f46e5', borderDash: [4, 4], tension: 0.25 }
+        { label: 'Inkomster', data: chartData.trend.income, borderColor: '#10b981', backgroundColor: 'rgba(16,185,129,0.12)', tension: 0.25 },
+        { label: 'Rena utgifter ("Pengar i sjön")', data: chartData.trend.expenses, borderColor: '#f43f5e', backgroundColor: 'rgba(244,63,94,0.12)', tension: 0.25 },
+        { label: 'Förmögenhetsbygge (Spar + Amort.)', data: chartData.trend.wealth_building, borderColor: '#06b6d4', backgroundColor: 'rgba(6,182,212,0.12)', tension: 0.25 },
+        { label: 'Sparande', data: chartData.trend.allocations, borderColor: '#818cf8', borderDash: [4, 4], tension: 0.25 }
       ]
     },
-    options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true } } }
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { labels: { color: palette.textColor } } },
+      scales: {
+        x: { ticks: { color: palette.textColor }, grid: { color: palette.gridColor } },
+        y: { beginAtZero: true, ticks: { color: palette.textColor }, grid: { color: palette.gridColor } }
+      }
+    }
   });
+
+  function syncChartsTheme() {
+    const p = getChartPalette();
+
+    [wealthSplitChart, cadenceChart].forEach(function (chart) {
+      chart.data.datasets[0].borderColor = p.doughnutBorder;
+      chart.options.plugins.legend.labels.color = p.textColor;
+      chart.update();
+    });
+
+    groupChart.data.datasets[0].backgroundColor = p.currentBar;
+    groupChart.data.datasets[1].backgroundColor = p.prevBar;
+    groupChart.options.plugins.legend.labels.color = p.textColor;
+    groupChart.options.scales.x.ticks.color = p.textColor;
+    groupChart.options.scales.x.grid.color = p.gridColor;
+    groupChart.options.scales.y.ticks.color = p.textColor;
+    groupChart.options.scales.y.grid.color = p.gridColor;
+    groupChart.update();
+
+    trendChart.options.plugins.legend.labels.color = p.textColor;
+    trendChart.options.scales.x.ticks.color = p.textColor;
+    trendChart.options.scales.x.grid.color = p.gridColor;
+    trendChart.options.scales.y.ticks.color = p.textColor;
+    trendChart.options.scales.y.grid.color = p.gridColor;
+    trendChart.update();
+  }
+
+  window.addEventListener('fe:themechange', syncChartsTheme);
 }
 </script>
 {% endblock %}

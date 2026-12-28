@@ -37,3 +37,19 @@ def test_sqlite_wal_mode_and_seed(tmp_path: Path):
     assert mode.lower() == "wal"
     assert fk == 1
     assert cat_count >= 10
+
+
+def test_dark_mode_toggle_and_persistence_config(client):
+    for path in ("/", "/register", "/month", "/categories", "/loans", "/insights"):
+        resp = client.get(path)
+        assert resp.status_code == 200, f"Failed to load {path}"
+        html = resp.text
+        assert 'id="theme-toggle"' in html
+        assert "darkMode: 'class'" in html
+        assert "fe_theme" in html
+        assert "prefers-color-scheme" not in html
+        assert "dark:bg-slate-950" in html
+
+    insights_html = client.get("/insights").text
+    assert "fe:themechange" in insights_html
+
