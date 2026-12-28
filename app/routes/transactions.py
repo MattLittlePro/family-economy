@@ -5,7 +5,7 @@ from datetime import date
 from typing import Optional
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request
-from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, joinedload
@@ -13,6 +13,11 @@ from sqlalchemy.orm import Session, joinedload
 from app.config import VALID_ACCOUNTS, VALID_PAYMENT_METHODS, VALID_SPLIT_TYPES, get_settings
 from app.database import ensure_unspecified_category, get_db
 from app.models import Category, Transaction
+from app.services.autocomplete import (
+    list_description_suggestions,
+    remember_description_category,
+    resolve_suggested_category_id,
+)
 from app.services.insights import SWEDISH_MONTHS
 from app.services.periods import (
     get_active_budget_period,
@@ -107,6 +112,11 @@ def _get_or_create_unspecified_category(db: Session) -> Category:
     return cat
 
 
+@router.get("/quick-expense/suggestions", response_class=JSONResponse)
+def quick_expense_suggestions(db: Session = Depends(get_db)):
+    return JSONResponse(list_description_suggestions(db))
+
+
 @router.get("/", response_class=HTMLResponse)
 def quick_expense_page(request: Request, db: Session = Depends(get_db)):
     default_category = _get_or_create_unspecified_category(db)
@@ -132,6 +142,7 @@ def quick_expense_page(request: Request, db: Session = Depends(get_db)):
         recent_transactions=_recent_transactions(db),
         summary=summary,
         pocket_debt=_pocket_debt_for_summary(summary),
+        description_suggestions=list_description_suggestions(db),
     )
     return templates.TemplateResponse(request, "quick_expense.html", ctx)
 
@@ -191,7 +202,10 @@ def create_quick_expense(
                 return _htmx_recent_error(request, db, "Ogiltig kategori.")
             raise HTTPException(status_code=400, detail="Ogiltig kategori.")
     else:
-        cat = ensure_unspecified_category(db)
+        suggested_id = resolve_suggested_category_id(db, cleaned_description)
+        cat = db.get(Category, suggested_id) if suggested_id is not None else None
+        if cat is None or not cat.is_active:
+            cat = ensure_unspecified_category(db)
 
     explicit_date = tx_date.strip()
     cleaned_date = explicit_date or date.today().isoformat()
@@ -216,6 +230,7 @@ def create_quick_expense(
         budget_month=b_month,
     )
     db.add(tx)
+    remember_description_category(db, cleaned_description, cat)
     try:
         db.commit()
     except SQLAlchemyError as exc:
@@ -238,7 +253,7 @@ def create_quick_expense(
         )
         account_label = ctx["account_labels"][cleaned_account]
         ctx["flash_message"] = (
-            f"Sparade utlägg: {cleaned_description} ({format_sek(parsed_amount)} · {account_label})."
+            f"Sparade utlägg: {cleaned_description} ({format_sek(parsed_amount)} · {account_label} · {cat.name})."
         )
         return templates.TemplateResponse(request, "partials/recent_transactions.html", ctx)
 
@@ -354,6 +369,7 @@ def create_transaction(
         budget_month=b_month,
     )
     db.add(tx)
+    remember_description_category(db, tx.note, cat)
     try:
         db.commit()
     except SQLAlchemyError as exc:
@@ -491,6 +507,7 @@ def update_transaction(
     can_settle = is_settleable_outlay_fields(split_type, account, target_cat.type)
     tx.is_reimbursed = (is_reimbursed is not None) if can_settle else False
     tx.note = note.strip() or None
+    remember_description_category(db, tx.note, target_cat)
     try:
         db.commit()
     except SQLAlchemyError as exc:

@@ -19,6 +19,71 @@
 </div>
 {% endif %}
 
+<!-- Grupper (CRUD med standardgrupp Övrigt) -->
+<section class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 sm:p-5 space-y-4">
+  <div>
+    <h2 class="font-semibold text-slate-900">
+      {% if editing_group %}Byt namn på grupp: {{ editing_group.name }}{% else %}Grupper{% endif %}
+    </h2>
+    <p class="text-xs text-slate-500">
+      Grupper används för att summera utgifter i Insikter och utjämningskuvert. Om en grupp tas bort flyttas dess kategorier automatiskt till <strong>{{ default_group_name }}</strong>.
+    </p>
+  </div>
+
+  <form method="post"
+        action="{% if editing_group %}/categories/groups/{{ editing_group.id }}{% else %}/categories/groups{% endif %}"
+        class="flex flex-wrap items-end gap-2">
+    <div class="flex-1 min-w-[200px]">
+      <label for="group-name-input" class="block text-xs font-medium text-slate-600 mb-1">
+        {% if editing_group %}Nytt gruppnamn{% else %}Ny grupp{% endif %}
+      </label>
+      <input id="group-name-input"
+             type="text"
+             name="name"
+             required
+             value="{{ editing_group.name if editing_group else '' }}"
+             placeholder="t.ex. Husdjur, Mat, Bil, Resor..."
+             class="w-full min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm" />
+    </div>
+    <button type="submit"
+            class="min-h-[44px] px-4 rounded-xl bg-teal-700 text-white text-sm font-semibold hover:bg-teal-800">
+      {% if editing_group %}Spara gruppnamn{% else %}Skapa grupp{% endif %}
+    </button>
+    {% if editing_group %}
+    <a href="/categories"
+       class="min-h-[44px] inline-flex items-center px-3 rounded-xl border border-slate-300 text-sm text-slate-700 hover:bg-slate-50">
+      Avbryt
+    </a>
+    {% endif %}
+  </form>
+
+  <div class="flex flex-wrap gap-2 border-t border-slate-100 pt-3">
+    {% for row in group_rows %}
+    <div class="inline-flex items-center gap-2 rounded-xl border {% if row.is_default %}border-teal-200 bg-teal-50/50{% else %}border-slate-200 bg-slate-50/70{% endif %} px-3 py-1.5 text-sm">
+      <span class="font-medium text-slate-900">{{ row.group.name }}</span>
+      <span class="text-xs text-slate-500">({{ row.category_count }} kat.)</span>
+      {% if row.is_default %}
+      <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-teal-100 text-teal-800">Standardgrupp</span>
+      {% else %}
+      <a href="/categories?edit_group_id={{ row.group.id }}"
+         class="text-xs font-medium text-slate-600 hover:text-teal-700 px-1.5 py-1 rounded hover:bg-white transition">
+        Byt namn
+      </a>
+      <form method="post"
+            action="/categories/groups/{{ row.group.id }}/delete"
+            class="inline"
+            onsubmit="return confirm('Ta bort gruppen {{ row.group.name }}?{% if row.category_count > 0 %} {{ row.category_count }} kategorier flyttas automatiskt till {{ default_group_name }}.{% endif %}')">
+        <button type="submit"
+                class="text-xs font-medium text-rose-700 hover:text-rose-800 px-1.5 py-1 rounded hover:bg-rose-50 transition">
+          Ta bort
+        </button>
+      </form>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+</section>
+
 <!-- Utjämningskuvert (t.ex. Driftskostnadskonto) -->
 <section class="bg-white rounded-xl border border-amber-200 shadow-sm p-4 sm:p-5 space-y-4">
   <div>
@@ -42,9 +107,12 @@
     </div>
     <div>
       <label class="block text-xs font-medium text-slate-600 mb-1">Utgiftsgrupp</label>
-      <input type="text" name="group_name" list="group-suggestions" required
-             value="{{ editing_envelope.group_name if editing_envelope else 'Drift' }}"
-             class="w-full min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm" />
+      {% set selected_env_group = editing_envelope.group_name if editing_envelope else ('Drift' if 'Drift' in existing_groups else default_group_name) %}
+      <select name="group_name" required class="w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm">
+        {% for grp in existing_groups %}
+        <option value="{{ grp }}" {% if grp == selected_env_group %}selected{% endif %}>{{ grp }}</option>
+        {% endfor %}
+      </select>
     </div>
     <div>
       <label class="block text-xs font-medium text-slate-600 mb-1">Månadsbudget (kr)</label>
@@ -172,14 +240,12 @@
     <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
       <div>
         <label class="block text-xs font-medium text-slate-600 mb-1">Grupp / Område</label>
-        <input type="text" name="group_name" list="group-suggestions"
-               value="{{ editing.group_name if editing else 'Övrigt' }}"
-               class="w-full min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm" />
-        <datalist id="group-suggestions">
+        {% set selected_cat_group = editing.group_name if editing else default_group_name %}
+        <select name="group_name" required class="w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm">
           {% for grp in existing_groups %}
-          <option value="{{ grp }}"></option>
+          <option value="{{ grp }}" {% if grp == selected_cat_group %}selected{% endif %}>{{ grp }}</option>
           {% endfor %}
-        </datalist>
+        </select>
       </div>
       <div>
         <label class="block text-xs font-medium text-slate-600 mb-1">Standardkonto</label>

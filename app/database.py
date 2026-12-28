@@ -9,14 +9,39 @@ from sqlalchemy import Engine, create_engine, event, func, inspect, select, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.config import get_settings
-from app.models import Base, BudgetEnvelope, Category
+from app.models import Base, BudgetEnvelope, Category, CategoryGroup, DescriptionCategoryRule
+
+DEFAULT_GROUP_NAME = "Övrigt"
+
+STARTER_GROUPS: tuple[str, ...] = (
+    "Inkomst",
+    "Boende",
+    "Drift",
+    "Bil",
+    "Hushåll",
+    "Mat",
+    "Husdjur",
+    "Sparande",
+    "Fickpengar",
+    "Utlägg",
+    DEFAULT_GROUP_NAME,
+)
+
+# Startkopplingar: (visningsbeskrivning, prioriterade kategorinamn att koppla till)
+STARTER_DESCRIPTION_MAPPINGS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("Bensin", ("Drivmedel", "Bil & Bränsle", "Bensin")),
+    ("Hundvakt", ("Husdjur",)),
+    ("Ica", ("Mat", "Mat & Dagligvaror")),
+    ("Mat", ("Mat", "Mat & Dagligvaror")),
+    ("Willys", ("Mat", "Mat & Dagligvaror")),
+)
 
 UNSPECIFIED_CATEGORY_NAME = "Ej specificerat"
 UNSPECIFIED_CATEGORY_DEFAULTS: dict = {
     "name": UNSPECIFIED_CATEGORY_NAME,
     "type": "expense",
     "cadence": "variable",
-    "group_name": "Övrigt",
+    "group_name": DEFAULT_GROUP_NAME,
     "default_account": "shared",
     "default_split": "50/50",
     "default_amount": None,
@@ -117,19 +142,28 @@ DEFAULT_CATEGORIES: list[dict] = [
         "default_amount": None,
     },
     {
-        "name": "Mat & Dagligvaror",
+        "name": "Mat",
         "type": "expense",
         "cadence": "variable",
-        "group_name": "Hushåll",
+        "group_name": "Mat",
         "default_account": "shared",
         "default_split": "50/50",
         "default_amount": None,
     },
     {
-        "name": "Bil & Bränsle",
+        "name": "Drivmedel",
         "type": "expense",
         "cadence": "variable",
         "group_name": "Bil",
+        "default_account": "shared",
+        "default_split": "50/50",
+        "default_amount": None,
+    },
+    {
+        "name": "Husdjur",
+        "type": "expense",
+        "cadence": "variable",
+        "group_name": "Husdjur",
         "default_account": "shared",
         "default_split": "50/50",
         "default_amount": None,
@@ -415,11 +449,97 @@ def _fix_known_typos(eng: Engine, table_names: set[str]) -> None:
                     existing_loan_names.add(new_loan_name)
 
 
+def find_group_ci(session: Session, group_name: str) -> CategoryGroup | None:
+    """Hittar en grupp skiftlägesokänsligt med korrekt stöd för svenska Å/Ä/Ö i SQLite."""
+    target = (group_name or "").strip().lower()
+    if not target:
+        return None
+    for grp in session.scalars(select(CategoryGroup)).all():
+        if grp.name.strip().lower() == target:
+            return grp
+    return None
+
+
+def ensure_group_exists(session: Session, group_name: str) -> CategoryGroup:
+    """Säkerställer att angiven grupp finns i category_groups (skiftlägesokänsligt inkl. Å/Ä/Ö)."""
+    cleaned = (group_name or "").strip() or DEFAULT_GROUP_NAME
+    existing = find_group_ci(session, cleaned)
+    if existing is not None:
+        return existing
+
+    grp = CategoryGroup(name=cleaned)
+    session.add(grp)
+    session.flush()
+    return grp
+
+
+def ensure_default_group(session: Session) -> CategoryGroup:
+    """Säkerställer att standardgruppen 'Övrigt' alltid finns."""
+    return ensure_group_exists(session, DEFAULT_GROUP_NAME)
+
+
+def sync_category_groups(session: Session) -> None:
+    """Initierar category_groups idempotent utan att återskapa raderade grupper."""
+    has_any_groups = session.scalar(select(CategoryGroup.id).limit(1)) is not None
+
+    ensure_default_group(session)
+    if not has_any_groups:
+        for grp_name in STARTER_GROUPS:
+            ensure_group_exists(session, grp_name)
+
+    used_names: set[str] = set()
+    for grp_name in session.scalars(select(Category.group_name)).all():
+        if grp_name and grp_name.strip():
+            used_names.add(grp_name.strip())
+    for grp_name in session.scalars(select(BudgetEnvelope.group_name)).all():
+        if grp_name and grp_name.strip():
+            used_names.add(grp_name.strip())
+
+    for grp_name in sorted(used_names):
+        ensure_group_exists(session, grp_name)
+
+
+def seed_starter_description_rules(session: Session) -> None:
+    """Skapar startkopplingar (t.ex. Bensin -> Drivmedel) om målkategorin finns och ingen regel redan sparats."""
+    active_cats = list(
+        session.scalars(select(Category).where(Category.is_active.is_(True))).all()
+    )
+    cats_by_lower = {cat.name.strip().lower(): cat for cat in active_cats}
+    existing_keys = set(
+        session.scalars(select(DescriptionCategoryRule.normalized_key)).all()
+    )
+
+    for display_desc, candidate_names in STARTER_DESCRIPTION_MAPPINGS:
+        norm_key = " ".join(display_desc.strip().split()).lower()
+        if norm_key in existing_keys:
+            continue
+        matched_cat = None
+        for cand in candidate_names:
+            matched_cat = cats_by_lower.get(cand.strip().lower())
+            if matched_cat is not None:
+                break
+        if matched_cat is not None:
+            session.add(
+                DescriptionCategoryRule(
+                    description=display_desc,
+                    normalized_key=norm_key,
+                    category_id=matched_cat.id,
+                )
+            )
+            existing_keys.add(norm_key)
+
+    session.flush()
+
+
 def ensure_unspecified_category(session: Session) -> Category:
     """Säkerställer att standardkategorin 'Ej specificerat' finns i databasen."""
-    existing = session.scalar(
-        select(Category).where(func.lower(Category.name) == UNSPECIFIED_CATEGORY_NAME.lower())
-    )
+    ensure_default_group(session)
+    existing = None
+    target_lower = UNSPECIFIED_CATEGORY_NAME.lower()
+    for cat in session.scalars(select(Category)).all():
+        if cat.name.strip().lower() == target_lower:
+            existing = cat
+            break
     if existing is not None:
         return existing
 
@@ -451,7 +571,9 @@ def seed_defaults(session: Session) -> None:
                 )
             )
 
+    sync_category_groups(session)
     ensure_unspecified_category(session)
+    seed_starter_description_rules(session)
     session.commit()
 
 
