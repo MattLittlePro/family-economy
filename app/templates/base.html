@@ -1,92 +1,137 @@
 <!DOCTYPE html>
-<html lang="sv" class="h-full bg-slate-50">
+<html lang="sv" class="h-full bg-slate-50 dark:bg-slate-950">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="theme-color" content="#0f766e" />
+  <meta id="theme-color-meta" name="theme-color" content="#0f766e" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <title>{% block title %}{{ settings.app_title }}{% endblock %}</title>
   <link rel="manifest" href="/static/manifest.json" />
   <link rel="icon" type="image/svg+xml" href="/static/icons/icon.svg" />
+  <style>
+    html.dark { color-scheme: dark; background-color: #020617; color: #f1f5f9; }
+    html:not(.dark) { color-scheme: light; }
+  </style>
+  <script>
+    (function () {
+      var THEME_KEY = 'fe_theme';
+      var theme = 'light';
+      try {
+        if (window.localStorage.getItem(THEME_KEY) === 'dark') {
+          theme = 'dark';
+        }
+      } catch (_err) {}
+      var isDark = theme === 'dark';
+      document.documentElement.classList.toggle('dark', isDark);
+      document.documentElement.dataset.theme = theme;
+      var meta = document.getElementById('theme-color-meta');
+      if (meta) {
+        meta.setAttribute('content', isDark ? '#0f172a' : '#0f766e');
+      }
+    })();
+  </script>
   <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    if (window.tailwind) {
+      tailwind.config = { darkMode: 'class' };
+    }
+  </script>
   <script src="https://unpkg.com/htmx.org@2.0.4"></script>
   {% block head_extra %}{% endblock %}
 </head>
-<body class="min-h-full text-slate-900 pb-8">
-  <header class="sticky top-0 z-40 bg-teal-700 text-white shadow-sm">
+<body class="min-h-full bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 pb-8 transition-colors">
+  <header class="sticky top-0 z-40 bg-teal-700 dark:bg-slate-900 dark:border-b dark:border-slate-800 text-white shadow-sm">
     <div class="max-w-5xl mx-auto px-4 py-2.5 flex items-center justify-between gap-3">
       <a href="/" class="flex items-center gap-2 font-semibold text-lg tracking-tight shrink-0">
-        <span class="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-white/15 text-base">kr</span>
+        <span class="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-white/15 dark:bg-teal-500/20 dark:text-teal-300 text-base">kr</span>
         <span>{{ settings.app_title }}</span>
       </a>
 
-      <nav class="hidden lg:flex items-center gap-1 text-sm font-medium" aria-label="Huvudmeny">
-        <a href="/" class="px-3 py-2 rounded-lg transition {% if active_nav == 'quick' %}bg-white/20{% else %}hover:bg-white/10{% endif %}">Snabbutlägg</a>
-        <a href="/register" class="px-3 py-2 rounded-lg transition {% if active_nav == 'register' %}bg-white/20{% else %}hover:bg-white/10{% endif %}">Registrera</a>
-        <a href="/month" class="px-3 py-2 rounded-lg transition {% if active_nav == 'month' %}bg-white/20{% else %}hover:bg-white/10{% endif %}">Månad</a>
-        <a href="/categories" class="px-3 py-2 rounded-lg transition {% if active_nav == 'categories' %}bg-white/20{% else %}hover:bg-white/10{% endif %}">Kategorier</a>
-        <a href="/loans" class="px-3 py-2 rounded-lg transition {% if active_nav == 'loans' %}bg-white/20{% else %}hover:bg-white/10{% endif %}">Spar &amp; Lån</a>
-        <a href="/insights" class="px-3 py-2 rounded-lg transition {% if active_nav == 'insights' %}bg-white/20{% else %}hover:bg-white/10{% endif %}">Insikter</a>
-      </nav>
+      <div class="flex items-center gap-1 sm:gap-2">
+        <nav class="hidden lg:flex items-center gap-1 text-sm font-medium" aria-label="Huvudmeny">
+          <a href="/" class="px-3 py-2 rounded-lg transition {% if active_nav == 'quick' %}bg-white/20 dark:bg-teal-500/20 dark:text-teal-200{% else %}hover:bg-white/10 dark:hover:bg-slate-800{% endif %}">Snabbutlägg</a>
+          <a href="/register" class="px-3 py-2 rounded-lg transition {% if active_nav == 'register' %}bg-white/20 dark:bg-teal-500/20 dark:text-teal-200{% else %}hover:bg-white/10 dark:hover:bg-slate-800{% endif %}">Registrera</a>
+          <a href="/month" class="px-3 py-2 rounded-lg transition {% if active_nav == 'month' %}bg-white/20 dark:bg-teal-500/20 dark:text-teal-200{% else %}hover:bg-white/10 dark:hover:bg-slate-800{% endif %}">Månad</a>
+          <a href="/categories" class="px-3 py-2 rounded-lg transition {% if active_nav == 'categories' %}bg-white/20 dark:bg-teal-500/20 dark:text-teal-200{% else %}hover:bg-white/10 dark:hover:bg-slate-800{% endif %}">Kategorier</a>
+          <a href="/loans" class="px-3 py-2 rounded-lg transition {% if active_nav == 'loans' %}bg-white/20 dark:bg-teal-500/20 dark:text-teal-200{% else %}hover:bg-white/10 dark:hover:bg-slate-800{% endif %}">Spar &amp; Lån</a>
+          <a href="/insights" class="px-3 py-2 rounded-lg transition {% if active_nav == 'insights' %}bg-white/20 dark:bg-teal-500/20 dark:text-teal-200{% else %}hover:bg-white/10 dark:hover:bg-slate-800{% endif %}">Insikter</a>
+        </nav>
 
-      <button id="mobile-menu-toggle"
-              type="button"
-              aria-label="Öppna meny"
-              aria-expanded="false"
-              aria-controls="mobile-menu"
-              class="lg:hidden inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-lg hover:bg-white/15 active:bg-white/20 transition focus:outline-none focus:ring-2 focus:ring-white/50">
-        <svg id="mobile-menu-icon-open" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
-        </svg>
-        <svg id="mobile-menu-icon-close" class="hidden h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
-        </svg>
-      </button>
+        <button id="theme-toggle"
+                type="button"
+                aria-label="Växla till mörkt läge"
+                aria-pressed="false"
+                title="Byt mellan ljust och mörkt läge"
+                class="inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-lg hover:bg-white/15 dark:hover:bg-slate-800 active:bg-white/20 dark:active:bg-slate-700 transition focus:outline-none focus:ring-2 focus:ring-white/50 dark:focus:ring-teal-400/60">
+          <!-- Måne: visas i ljust läge -->
+          <svg id="theme-icon-moon" class="block dark:hidden h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 12.79A9 9 0 1111.21 3a7 7 0 009.79 9.79z" />
+          </svg>
+          <!-- Sol: visas i mörkt läge -->
+          <svg id="theme-icon-sun" class="hidden dark:block h-5 w-5 text-amber-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v2m0 14v2m9-9h-2M5 12H3m15.364-6.364l-1.414 1.414M7.05 16.95l-1.414 1.414m12.728 0l-1.414-1.414M7.05 7.05L5.636 5.636M16 12a4 4 0 11-8 0 4 4 0 018 0z" />
+          </svg>
+        </button>
+
+        <button id="mobile-menu-toggle"
+                type="button"
+                aria-label="Öppna meny"
+                aria-expanded="false"
+                aria-controls="mobile-menu"
+                class="lg:hidden inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-lg hover:bg-white/15 dark:hover:bg-slate-800 active:bg-white/20 transition focus:outline-none focus:ring-2 focus:ring-white/50">
+          <svg id="mobile-menu-icon-open" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+          </svg>
+          <svg id="mobile-menu-icon-close" class="hidden h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
     </div>
 
     <!-- Hamburgermeny för smala skärmar -->
     <nav id="mobile-menu"
          aria-label="Mobilmeny"
-         class="hidden lg:hidden bg-white text-slate-900 border-b border-slate-200 shadow-lg">
-      <div class="max-w-5xl mx-auto px-3 py-2 divide-y divide-slate-100">
-        <a href="/" class="flex items-center justify-between min-h-[48px] px-3 rounded-xl transition {% if active_nav == 'quick' %}bg-teal-50 text-teal-800 font-semibold{% else %}text-slate-700 hover:bg-slate-50 font-medium{% endif %}">
+         class="hidden lg:hidden bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border-b border-slate-200 dark:border-slate-800 shadow-lg">
+      <div class="max-w-5xl mx-auto px-3 py-2 divide-y divide-slate-100 dark:divide-slate-800">
+        <a href="/" class="flex items-center justify-between min-h-[48px] px-3 rounded-xl transition {% if active_nav == 'quick' %}bg-teal-50 dark:bg-teal-950/60 text-teal-800 dark:text-teal-300 font-semibold{% else %}text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 font-medium{% endif %}">
           <span>Snabbutlägg</span>
-          <span class="text-xs {% if active_nav == 'quick' %}text-teal-600{% else %}text-slate-400{% endif %}">Start</span>
+          <span class="text-xs {% if active_nav == 'quick' %}text-teal-600 dark:text-teal-400{% else %}text-slate-400 dark:text-slate-500{% endif %}">Start</span>
         </a>
-        <a href="/register" class="flex items-center justify-between min-h-[48px] px-3 rounded-xl transition {% if active_nav == 'register' %}bg-teal-50 text-teal-800 font-semibold{% else %}text-slate-700 hover:bg-slate-50 font-medium{% endif %}">
+        <a href="/register" class="flex items-center justify-between min-h-[48px] px-3 rounded-xl transition {% if active_nav == 'register' %}bg-teal-50 dark:bg-teal-950/60 text-teal-800 dark:text-teal-300 font-semibold{% else %}text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 font-medium{% endif %}">
           <span>Registrera</span>
-          <span class="text-xs {% if active_nav == 'register' %}text-teal-600{% else %}text-slate-400{% endif %}">Alla fält</span>
+          <span class="text-xs {% if active_nav == 'register' %}text-teal-600 dark:text-teal-400{% else %}text-slate-400 dark:text-slate-500{% endif %}">Alla fält</span>
         </a>
-        <a href="/month" class="flex items-center justify-between min-h-[48px] px-3 rounded-xl transition {% if active_nav == 'month' %}bg-teal-50 text-teal-800 font-semibold{% else %}text-slate-700 hover:bg-slate-50 font-medium{% endif %}">
+        <a href="/month" class="flex items-center justify-between min-h-[48px] px-3 rounded-xl transition {% if active_nav == 'month' %}bg-teal-50 dark:bg-teal-950/60 text-teal-800 dark:text-teal-300 font-semibold{% else %}text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 font-medium{% endif %}">
           <span>Månad</span>
-          <span class="text-xs {% if active_nav == 'month' %}text-teal-600{% else %}text-slate-400{% endif %}">Avräkning</span>
+          <span class="text-xs {% if active_nav == 'month' %}text-teal-600 dark:text-teal-400{% else %}text-slate-400 dark:text-slate-500{% endif %}">Avräkning</span>
         </a>
-        <a href="/categories" class="flex items-center justify-between min-h-[48px] px-3 rounded-xl transition {% if active_nav == 'categories' %}bg-teal-50 text-teal-800 font-semibold{% else %}text-slate-700 hover:bg-slate-50 font-medium{% endif %}">
+        <a href="/categories" class="flex items-center justify-between min-h-[48px] px-3 rounded-xl transition {% if active_nav == 'categories' %}bg-teal-50 dark:bg-teal-950/60 text-teal-800 dark:text-teal-300 font-semibold{% else %}text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 font-medium{% endif %}">
           <span>Kategorier</span>
-          <span class="text-xs {% if active_nav == 'categories' %}text-teal-600{% else %}text-slate-400{% endif %}">&amp; Kuvert</span>
+          <span class="text-xs {% if active_nav == 'categories' %}text-teal-600 dark:text-teal-400{% else %}text-slate-400 dark:text-slate-500{% endif %}">&amp; Kuvert</span>
         </a>
-        <a href="/loans" class="flex items-center justify-between min-h-[48px] px-3 rounded-xl transition {% if active_nav == 'loans' %}bg-teal-50 text-teal-800 font-semibold{% else %}text-slate-700 hover:bg-slate-50 font-medium{% endif %}">
+        <a href="/loans" class="flex items-center justify-between min-h-[48px] px-3 rounded-xl transition {% if active_nav == 'loans' %}bg-teal-50 dark:bg-teal-950/60 text-teal-800 dark:text-teal-300 font-semibold{% else %}text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 font-medium{% endif %}">
           <span>Spar &amp; Lån</span>
-          <span class="text-xs {% if active_nav == 'loans' %}text-teal-600{% else %}text-slate-400{% endif %}">Konton &amp; skuld</span>
+          <span class="text-xs {% if active_nav == 'loans' %}text-teal-600 dark:text-teal-400{% else %}text-slate-400 dark:text-slate-500{% endif %}">Konton &amp; skuld</span>
         </a>
-        <a href="/insights" class="flex items-center justify-between min-h-[48px] px-3 rounded-xl transition {% if active_nav == 'insights' %}bg-teal-50 text-teal-800 font-semibold{% else %}text-slate-700 hover:bg-slate-50 font-medium{% endif %}">
+        <a href="/insights" class="flex items-center justify-between min-h-[48px] px-3 rounded-xl transition {% if active_nav == 'insights' %}bg-teal-50 dark:bg-teal-950/60 text-teal-800 dark:text-teal-300 font-semibold{% else %}text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 font-medium{% endif %}">
           <span>Insikter</span>
-          <span class="text-xs {% if active_nav == 'insights' %}text-teal-600{% else %}text-slate-400{% endif %}">Översikt</span>
+          <span class="text-xs {% if active_nav == 'insights' %}text-teal-600 dark:text-teal-400{% else %}text-slate-400 dark:text-slate-500{% endif %}">Översikt</span>
         </a>
       </div>
     </nav>
   </header>
 
-  <div id="mobile-menu-backdrop" class="hidden lg:hidden fixed inset-0 z-30 bg-slate-900/30 backdrop-blur-[1px]"></div>
+  <div id="mobile-menu-backdrop" class="hidden lg:hidden fixed inset-0 z-30 bg-slate-900/30 dark:bg-slate-950/60 backdrop-blur-[1px]"></div>
 
   <main class="max-w-5xl mx-auto px-4 py-5 space-y-5">
     <div id="global-error-banner" role="alert"
-         class="hidden px-4 py-3 rounded-xl bg-rose-50 border border-rose-300 text-rose-900 text-sm flex items-start justify-between gap-3 shadow-sm">
+         class="hidden px-4 py-3 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-300 dark:border-rose-800 text-rose-900 dark:text-rose-200 text-sm flex items-start justify-between gap-3 shadow-sm">
       <div id="global-error-text" class="font-medium break-words"></div>
       <button type="button"
               onclick="document.getElementById('global-error-banner').classList.add('hidden')"
-              class="shrink-0 text-xs font-semibold text-rose-700 hover:underline px-2 py-1">
+              class="shrink-0 text-xs font-semibold text-rose-700 dark:text-rose-300 hover:underline px-2 py-1">
         Stäng
       </button>
     </div>
@@ -94,6 +139,52 @@
   </main>
   <script>
     (function () {
+      const THEME_STORAGE_KEY = 'fe_theme';
+      const themeToggleBtn = document.getElementById('theme-toggle');
+      const themeColorMeta = document.getElementById('theme-color-meta');
+
+      function applyTheme(theme, persist) {
+        const isDark = theme === 'dark';
+        document.documentElement.classList.toggle('dark', isDark);
+        document.documentElement.dataset.theme = isDark ? 'dark' : 'light';
+        if (themeColorMeta) {
+          themeColorMeta.setAttribute('content', isDark ? '#0f172a' : '#0f766e');
+        }
+        if (themeToggleBtn) {
+          themeToggleBtn.setAttribute('aria-pressed', isDark ? 'true' : 'false');
+          themeToggleBtn.setAttribute(
+            'aria-label',
+            isDark ? 'Växla till ljust läge' : 'Växla till mörkt läge'
+          );
+          themeToggleBtn.setAttribute(
+            'title',
+            isDark ? 'Växla till ljust läge' : 'Växla till mörkt läge'
+          );
+        }
+        if (persist) {
+          try {
+            window.localStorage.setItem(THEME_STORAGE_KEY, isDark ? 'dark' : 'light');
+          } catch (_err) {}
+        }
+        window.dispatchEvent(new CustomEvent('fe:themechange', {
+          detail: { theme: isDark ? 'dark' : 'light' }
+        }));
+      }
+
+      if (themeToggleBtn) {
+        applyTheme(document.documentElement.classList.contains('dark') ? 'dark' : 'light', false);
+        themeToggleBtn.addEventListener('click', function () {
+          const nextTheme = document.documentElement.classList.contains('dark') ? 'light' : 'dark';
+          applyTheme(nextTheme, true);
+        });
+      }
+
+      window.addEventListener('storage', function (evt) {
+        if (evt.key === THEME_STORAGE_KEY) {
+          applyTheme(evt.newValue === 'dark' ? 'dark' : 'light', false);
+        }
+      });
+
       const menuBtn = document.getElementById('mobile-menu-toggle');
       const menu = document.getElementById('mobile-menu');
       const backdrop = document.getElementById('mobile-menu-backdrop');

@@ -1,4 +1,4 @@
-<li id="tx-row-{{ tx.id }}" class="p-4 bg-teal-50/60 border-y border-teal-200">
+<li id="tx-row-{{ tx.id }}" class="p-4 bg-teal-50/60 dark:bg-teal-950/30 border-y border-teal-200 dark:border-teal-800/80">
   <form hx-post="/transactions/{{ tx.id }}"
         hx-target="#tx-row-{{ tx.id }}"
         hx-swap="outerHTML"
@@ -6,9 +6,9 @@
     <input type="hidden" name="source" value="{{ source|default('home') }}" />
     <div class="grid grid-cols-1 sm:grid-cols-4 gap-2">
       <input type="date" name="date" value="{{ tx.date }}" required
-             class="min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm" />
+             class="min-h-[44px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 px-3 text-sm" />
       <select name="budget_period"
-              class="min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm">
+              class="min-h-[44px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 px-3 text-sm">
         {% for opt in selectable_periods %}
         <option value="{{ opt.value }}" {% if opt.value == tx_period_value %}selected{% endif %}>
           Period: {{ swedish_months[opt.month][:3] }} {{ opt.year }}{% if opt.is_active %} (aktiv){% endif %}
@@ -16,7 +16,7 @@
         {% endfor %}
       </select>
       <select name="category_id" required
-              class="min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm">
+              class="min-h-[44px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 px-3 text-sm">
         {% for cat in categories %}
         <option value="{{ cat.id }}" {% if cat.id == tx.category_id %}selected{% endif %}>
           {{ cat.name }} ({{ cat.group_name }})
@@ -25,48 +25,48 @@
       </select>
       <input type="text" inputmode="decimal" name="amount" value="{{ tx.amount|dec_input }}" required autofocus
              placeholder="Belopp"
-             class="min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm" />
+             class="min-h-[44px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 px-3 text-sm" />
     </div>
     <div class="grid grid-cols-1 sm:grid-cols-4 gap-2">
       <select name="account" required
-              class="min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm">
+              class="min-h-[44px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 px-3 text-sm">
         {% for key, label in account_labels.items() %}
         <option value="{{ key }}" {% if tx.account == key %}selected{% endif %}>{{ label }}</option>
         {% endfor %}
       </select>
       <select name="split_type" required
-              class="min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm">
+              class="min-h-[44px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 px-3 text-sm">
         {% for key, label in split_labels.items() %}
         <option value="{{ key }}" {% if tx.split_type == key %}selected{% endif %}>{{ label }}</option>
         {% endfor %}
       </select>
       <select name="payment_method"
-              class="min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm">
+              class="min-h-[44px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 px-3 text-sm">
         {% for key, label in payment_method_labels.items() %}
         <option value="{{ key }}" {% if (tx.payment_method or '') == key %}selected{% endif %}>Betalsätt: {{ label }}</option>
         {% endfor %}
       </select>
       <input type="text" name="note" value="{{ tx.note or '' }}" placeholder="Anteckning"
-             class="min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm" />
+             class="min-h-[44px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 px-3 text-sm" />
     </div>
     <div class="flex flex-wrap items-center justify-between gap-2">
       <div class="flex items-center gap-2">
         <button type="submit"
-                class="min-h-[44px] px-4 rounded-lg bg-teal-700 text-white text-sm font-medium hover:bg-teal-800">
+                class="min-h-[44px] px-4 rounded-lg bg-teal-700 dark:bg-teal-600 text-white text-sm font-medium hover:bg-teal-800 dark:hover:bg-teal-500">
           Spara
         </button>
         <button type="button"
                 hx-get="/transactions/{{ tx.id }}/row?source={{ source|default('home') }}"
                 hx-target="#tx-row-{{ tx.id }}"
                 hx-swap="outerHTML"
-                class="min-h-[44px] px-4 rounded-lg border border-slate-300 bg-white text-sm font-medium text-slate-700 hover:bg-slate-50">
+                class="min-h-[44px] px-4 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700">
           Avbryt
         </button>
       </div>
       {% if tx|is_settleable_outlay %}
-      <label class="inline-flex items-center gap-2 text-xs text-slate-700 min-h-[44px]">
+      <label class="inline-flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 min-h-[44px]">
         <input type="checkbox" name="is_reimbursed" value="1" {% if tx.is_reimbursed %}checked{% endif %}
-               class="h-4 w-4 rounded border-slate-300 text-teal-700" />
+               class="h-4 w-4 rounded border-slate-300 dark:border-slate-600 text-teal-700 dark:text-teal-500" />
         {% if tx.split_type == 'reimbursable' %}Ersatt av tredje part{% else %}Utlägget är kvittat / överfört{% endif %}
       </label>
       {% endif %}

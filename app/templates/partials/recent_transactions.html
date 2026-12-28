@@ -1,31 +1,31 @@
-<div id="recent-transactions" class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-  <div class="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
-    <h2 class="font-semibold text-slate-900">Senaste transaktioner</h2>
-    <a href="/month" class="text-xs font-medium text-teal-700 hover:underline">
+<div id="recent-transactions" class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+  <div class="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+    <h2 class="font-semibold text-slate-900 dark:text-slate-100">Senaste transaktioner</h2>
+    <a href="/month" class="text-xs font-medium text-teal-700 dark:text-teal-400 hover:underline">
       Visa månadsvy →
     </a>
   </div>
 
   {% if flash_message %}
-  <div class="mx-4 mt-3 px-3 py-2 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm">
+  <div class="mx-4 mt-3 px-3 py-2 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 text-sm">
     {{ flash_message }}
   </div>
   {% endif %}
   {% if error_message %}
-  <div class="mx-4 mt-3 px-3 py-2 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-sm">
+  <div class="mx-4 mt-3 px-3 py-2 rounded-lg bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-300 text-sm">
     {{ error_message }}
   </div>
   {% endif %}
 
   {% if recent_transactions %}
-  <ul class="divide-y divide-slate-100">
+  <ul class="divide-y divide-slate-100 dark:divide-slate-800">
     {% for tx in recent_transactions %}
       {% set source = 'home' %}
       {% include "partials/transaction_row.html" %}
     {% endfor %}
   </ul>
   {% else %}
-  <p class="p-6 text-sm text-slate-500 text-center">Inga transaktioner registrerade ännu.</p>
+  <p class="p-6 text-sm text-slate-500 dark:text-slate-400 text-center">Inga transaktioner registrerade ännu.</p>
   {% endif %}
 </div>
 {% if oob_summary and summary is defined %}

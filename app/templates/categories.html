@@ -4,29 +4,29 @@
 {% block content %}
 <div class="flex flex-wrap items-center justify-between gap-3">
   <div>
-    <h1 class="text-xl font-bold text-slate-900">Kategorier & Utjämningskuvert</h1>
-    <p class="text-sm text-slate-500">Full redigering av inkomster, utgifter, avsättningar och buffertkuvert.</p>
+    <h1 class="text-xl font-bold text-slate-900 dark:text-slate-100">Kategorier & Utjämningskuvert</h1>
+    <p class="text-sm text-slate-500 dark:text-slate-400">Full redigering av inkomster, utgifter, avsättningar och buffertkuvert.</p>
   </div>
   <a href="/categories{% if not show_archived %}?show_archived=true{% endif %}"
-     class="min-h-[44px] inline-flex items-center px-3.5 rounded-lg border border-slate-300 bg-white text-sm font-medium text-slate-700 hover:bg-slate-50">
+     class="min-h-[44px] inline-flex items-center px-3.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800">
     {% if show_archived %}Dölj arkiverade{% else %}Visa arkiverade{% endif %}
   </a>
 </div>
 
 {% if error %}
-<div class="px-4 py-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-sm">
+<div class="px-4 py-3 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-300 text-sm">
   {{ error }}
 </div>
 {% endif %}
 
 <!-- Grupper (CRUD med standardgrupp Övrigt) -->
-<section class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 sm:p-5 space-y-4">
+<section class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm p-4 sm:p-5 space-y-4">
   <div>
-    <h2 class="font-semibold text-slate-900">
+    <h2 class="font-semibold text-slate-900 dark:text-slate-100">
       {% if editing_group %}Byt namn på grupp: {{ editing_group.name }}{% else %}Grupper{% endif %}
     </h2>
-    <p class="text-xs text-slate-500">
-      Grupper används för att summera utgifter i Insikter och utjämningskuvert. Om en grupp tas bort flyttas dess kategorier automatiskt till <strong>{{ default_group_name }}</strong>.
+    <p class="text-xs text-slate-500 dark:text-slate-400">
+      Grupper används för att summera utgifter i Insikter och utjämningskuvert. Om en grupp tas bort flyttas dess kategorier automatiskt till <strong class="text-slate-700 dark:text-slate-200">{{ default_group_name }}</strong>.
     </p>
   </div>
 
@@ -34,7 +34,7 @@
         action="{% if editing_group %}/categories/groups/{{ editing_group.id }}{% else %}/categories/groups{% endif %}"
         class="flex flex-wrap items-end gap-2">
     <div class="flex-1 min-w-[200px]">
-      <label for="group-name-input" class="block text-xs font-medium text-slate-600 mb-1">
+      <label for="group-name-input" class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
         {% if editing_group %}Nytt gruppnamn{% else %}Ny grupp{% endif %}
       </label>
       <input id="group-name-input"
@@ -43,30 +43,30 @@
              required
              value="{{ editing_group.name if editing_group else '' }}"
              placeholder="t.ex. Husdjur, Mat, Bil, Resor..."
-             class="w-full min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm" />
+             class="w-full min-h-[44px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 px-3 text-sm" />
     </div>
     <button type="submit"
-            class="min-h-[44px] px-4 rounded-xl bg-teal-700 text-white text-sm font-semibold hover:bg-teal-800">
+            class="min-h-[44px] px-4 rounded-xl bg-teal-700 dark:bg-teal-600 text-white text-sm font-semibold hover:bg-teal-800 dark:hover:bg-teal-500">
       {% if editing_group %}Spara gruppnamn{% else %}Skapa grupp{% endif %}
     </button>
     {% if editing_group %}
     <a href="/categories"
-       class="min-h-[44px] inline-flex items-center px-3 rounded-xl border border-slate-300 text-sm text-slate-700 hover:bg-slate-50">
+       class="min-h-[44px] inline-flex items-center px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700">
       Avbryt
     </a>
     {% endif %}
   </form>
 
-  <div class="flex flex-wrap gap-2 border-t border-slate-100 pt-3">
+  <div class="flex flex-wrap gap-2 border-t border-slate-100 dark:border-slate-800 pt-3">
     {% for row in group_rows %}
-    <div class="inline-flex items-center gap-2 rounded-xl border {% if row.is_default %}border-teal-200 bg-teal-50/50{% else %}border-slate-200 bg-slate-50/70{% endif %} px-3 py-1.5 text-sm">
-      <span class="font-medium text-slate-900">{{ row.group.name }}</span>
-      <span class="text-xs text-slate-500">({{ row.category_count }} kat.)</span>
+    <div class="inline-flex items-center gap-2 rounded-xl border {% if row.is_default %}border-teal-200 dark:border-teal-800 bg-teal-50/50 dark:bg-teal-950/40{% else %}border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/60{% endif %} px-3 py-1.5 text-sm">
+      <span class="font-medium text-slate-900 dark:text-slate-100">{{ row.group.name }}</span>
+      <span class="text-xs text-slate-500 dark:text-slate-400">({{ row.category_count }} kat.)</span>
       {% if row.is_default %}
-      <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-teal-100 text-teal-800">Standardgrupp</span>
+      <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-teal-100 dark:bg-teal-900/60 text-teal-800 dark:text-teal-300">Standardgrupp</span>
       {% else %}
       <a href="/categories?edit_group_id={{ row.group.id }}"
-         class="text-xs font-medium text-slate-600 hover:text-teal-700 px-1.5 py-1 rounded hover:bg-white transition">
+         class="text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-teal-700 dark:hover:text-teal-300 px-1.5 py-1 rounded hover:bg-white dark:hover:bg-slate-700 transition">
         Byt namn
       </a>
       <form method="post"
@@ -74,7 +74,7 @@
             class="inline"
             onsubmit="return confirm('Ta bort gruppen {{ row.group.name }}?{% if row.category_count > 0 %} {{ row.category_count }} kategorier flyttas automatiskt till {{ default_group_name }}.{% endif %}')">
         <button type="submit"
-                class="text-xs font-medium text-rose-700 hover:text-rose-800 px-1.5 py-1 rounded hover:bg-rose-50 transition">
+                class="text-xs font-medium text-rose-700 dark:text-rose-400 hover:text-rose-800 dark:hover:text-rose-300 px-1.5 py-1 rounded hover:bg-rose-50 dark:hover:bg-rose-950/60 transition">
           Ta bort
         </button>
       </form>
@@ -85,12 +85,12 @@
 </section>
 
 <!-- Utjämningskuvert (t.ex. Driftskostnadskonto) -->
-<section class="bg-white rounded-xl border border-amber-200 shadow-sm p-4 sm:p-5 space-y-4">
+<section class="bg-white dark:bg-slate-900 rounded-xl border border-amber-200 dark:border-amber-800/70 shadow-sm p-4 sm:p-5 space-y-4">
   <div>
-    <h2 class="font-semibold text-slate-900">
+    <h2 class="font-semibold text-slate-900 dark:text-slate-100">
       {% if editing_envelope %}Redigera utjämningskuvert: {{ editing_envelope.name }}{% else %}Utjämningskuvert (t.ex. Driftskostnadskonto){% endif %}
     </h2>
-    <p class="text-xs text-slate-500">
+    <p class="text-xs text-slate-500 dark:text-slate-400">
       Belastar månadens fickpengar med en fast budget varje månad och räknar automatiskt ut överföringen till/från sparkontot utifrån faktiska räkningar i gruppen.
     </p>
   </div>
@@ -99,55 +99,55 @@
         action="{% if editing_envelope %}/categories/envelopes/{{ editing_envelope.id }}{% else %}/categories/envelopes{% endif %}"
         class="grid grid-cols-1 sm:grid-cols-6 gap-3 items-end">
     <div class="sm:col-span-2">
-      <label class="block text-xs font-medium text-slate-600 mb-1">Namn</label>
+      <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Namn</label>
       <input type="text" name="name" required
              value="{{ editing_envelope.name if editing_envelope else '' }}"
              placeholder="t.ex. Driftskostnadskonto"
-             class="w-full min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm" />
+             class="w-full min-h-[44px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 px-3 text-sm" />
     </div>
     <div>
-      <label class="block text-xs font-medium text-slate-600 mb-1">Utgiftsgrupp</label>
+      <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Utgiftsgrupp</label>
       {% set selected_env_group = editing_envelope.group_name if editing_envelope else ('Drift' if 'Drift' in existing_groups else default_group_name) %}
-      <select name="group_name" required class="w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm">
+      <select name="group_name" required class="w-full min-h-[44px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 px-3 text-sm">
         {% for grp in existing_groups %}
         <option value="{{ grp }}" {% if grp == selected_env_group %}selected{% endif %}>{{ grp }}</option>
         {% endfor %}
       </select>
     </div>
     <div>
-      <label class="block text-xs font-medium text-slate-600 mb-1">Månadsbudget (kr)</label>
+      <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Månadsbudget (kr)</label>
       <input type="text" inputmode="decimal" name="monthly_budget" required
              value="{{ editing_envelope.monthly_budget|dec_input if editing_envelope else '' }}"
              placeholder="t.ex. 4000"
-             class="w-full min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm" />
+             class="w-full min-h-[44px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 px-3 text-sm" />
     </div>
     <div>
-      <label class="block text-xs font-medium text-slate-600 mb-1">Ingående saldo</label>
+      <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Ingående saldo</label>
       <input type="text" inputmode="decimal" name="opening_balance"
              value="{{ editing_envelope.opening_balance|dec_input if editing_envelope else '0' }}"
-             class="w-full min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm" />
+             class="w-full min-h-[44px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 px-3 text-sm" />
     </div>
     <div>
-      <label class="block text-xs font-medium text-slate-600 mb-1">Startdatum</label>
+      <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Startdatum</label>
       <input type="date" name="opening_date" required
              value="{{ editing_envelope.opening_date if editing_envelope else default_opening_date }}"
-             class="w-full min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm" />
+             class="w-full min-h-[44px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 px-3 text-sm" />
     </div>
     <div class="sm:col-span-6 flex flex-wrap items-center justify-between gap-3">
-      <label class="inline-flex items-center gap-2 text-xs text-slate-700 min-h-[44px]">
+      <label class="inline-flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 min-h-[44px]">
         <input type="checkbox" name="direct_debit" value="1"
                {% if editing_envelope and editing_envelope.direct_debit %}checked{% endif %}
-               class="h-4 w-4 rounded border-slate-300 text-teal-700" />
+               class="h-4 w-4 rounded border-slate-300 dark:border-slate-600 text-teal-700 dark:text-teal-500" />
         Räkningar dras direkt från detta konto (avmarkera om räkningar betalas från Gemensamma kontot och mellanskillnaden förs över)
       </label>
       <div class="flex items-center gap-2">
         <button type="submit"
-                class="min-h-[44px] px-4 rounded-xl bg-amber-700 text-white text-sm font-semibold hover:bg-amber-800">
+                class="min-h-[44px] px-4 rounded-xl bg-amber-700 dark:bg-amber-600 text-white text-sm font-semibold hover:bg-amber-800 dark:hover:bg-amber-500">
           {% if editing_envelope %}Spara kuvert{% else %}Skapa kuvert{% endif %}
         </button>
         {% if editing_envelope %}
         <a href="/categories"
-           class="min-h-[44px] inline-flex items-center px-3 rounded-xl border border-slate-300 text-sm text-slate-700 hover:bg-slate-50">
+           class="min-h-[44px] inline-flex items-center px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700">
           Avbryt
         </a>
         {% endif %}
@@ -156,9 +156,9 @@
   </form>
 
   {% if envelopes %}
-  <div class="overflow-x-auto border-t border-slate-100 pt-3">
+  <div class="overflow-x-auto border-t border-slate-100 dark:border-slate-800 pt-3">
     <table class="min-w-full text-sm">
-      <thead class="text-left text-xs uppercase text-slate-500">
+      <thead class="text-left text-xs uppercase text-slate-500 dark:text-slate-400">
         <tr>
           <th class="py-2 pr-3">Kuvert</th>
           <th class="py-2 pr-3">Grupp</th>
@@ -168,32 +168,32 @@
           <th class="py-2 text-right">Åtgärder</th>
         </tr>
       </thead>
-      <tbody class="divide-y divide-slate-100">
+      <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
         {% for env in envelopes %}
-        <tr class="{% if not env.is_active %}text-slate-400{% endif %}">
+        <tr class="{% if not env.is_active %}text-slate-400 dark:text-slate-500{% endif %}">
           <td class="py-2.5 pr-3 font-medium">
             {{ env.name }}
-            {% if not env.is_active %}<span class="ml-1 text-xs px-2 py-0.5 rounded-full bg-slate-200 text-slate-600">Pausad</span>{% endif %}
+            {% if not env.is_active %}<span class="ml-1 text-xs px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400">Pausad</span>{% endif %}
           </td>
           <td class="py-2.5 pr-3">{{ env.group_name }}</td>
           <td class="py-2.5 pr-3 text-right font-semibold">{{ env.monthly_budget|sek }}</td>
-          <td class="py-2.5 pr-3 text-right">{{ env.opening_balance|sek }} <span class="text-xs text-slate-400">({{ env.opening_date }})</span></td>
+          <td class="py-2.5 pr-3 text-right">{{ env.opening_balance|sek }} <span class="text-xs text-slate-400 dark:text-slate-500">({{ env.opening_date }})</span></td>
           <td class="py-2.5 pr-3 text-xs">
             {% if env.direct_debit %}Direktdragning{% else %}Mellanskillnad{% endif %}
           </td>
           <td class="py-2.5 text-right whitespace-nowrap space-x-1">
             <a href="/categories?edit_envelope_id={{ env.id }}"
-               class="inline-flex items-center min-h-[38px] px-2.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-100">
+               class="inline-flex items-center min-h-[38px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800">
               Redigera
             </a>
             <form method="post" action="/categories/envelopes/{{ env.id }}/toggle-active" class="inline">
-              <button type="submit" class="min-h-[38px] px-2.5 rounded-lg border border-slate-200 text-xs font-medium text-amber-700 hover:bg-amber-50">
+              <button type="submit" class="min-h-[38px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-amber-700 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/50">
                 {% if env.is_active %}Pausa{% else %}Aktivera{% endif %}
               </button>
             </form>
             <form method="post" action="/categories/envelopes/{{ env.id }}/delete" class="inline"
                   onsubmit="return confirm('Ta bort kuvertet {{ env.name }}?')">
-              <button type="submit" class="min-h-[38px] px-2.5 rounded-lg border border-rose-200 text-xs font-medium text-rose-700 hover:bg-rose-50">
+              <button type="submit" class="min-h-[38px] px-2.5 rounded-lg border border-rose-200 dark:border-rose-900/80 text-xs font-medium text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50">
                 Ta bort
               </button>
             </form>
@@ -207,30 +207,30 @@
 </section>
 
 <!-- Ny / Redigera kategori -->
-<section class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 sm:p-5">
-  <h2 class="font-semibold text-slate-900 mb-3">
+<section class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm p-4 sm:p-5">
+  <h2 class="font-semibold text-slate-900 dark:text-slate-100 mb-3">
     {% if editing %}Redigera kategori: {{ editing.name }}{% else %}Ny kategori{% endif %}
   </h2>
 
   <form method="post" action="{% if editing %}/categories/{{ editing.id }}{% else %}/categories{% endif %}" class="space-y-3">
     <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
       <div>
-        <label class="block text-xs font-medium text-slate-600 mb-1">Namn</label>
+        <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Namn</label>
         <input type="text" name="name" required value="{{ editing.name if editing else '' }}"
                placeholder="t.ex. Försäkring bil"
-               class="w-full min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm" />
+               class="w-full min-h-[44px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 px-3 text-sm" />
       </div>
       <div>
-        <label class="block text-xs font-medium text-slate-600 mb-1">Typ</label>
-        <select name="type" required class="w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm">
+        <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Typ</label>
+        <select name="type" required class="w-full min-h-[44px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 px-3 text-sm">
           {% for key, label in category_type_labels.items() %}
           <option value="{{ key }}" {% if editing and editing.type == key %}selected{% elif not editing and key == 'expense' %}selected{% endif %}>{{ label }}</option>
           {% endfor %}
         </select>
       </div>
       <div>
-        <label class="block text-xs font-medium text-slate-600 mb-1">Kadens</label>
-        <select name="cadence" required class="w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm">
+        <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Kadens</label>
+        <select name="cadence" required class="w-full min-h-[44px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 px-3 text-sm">
           <option value="variable" {% if not editing or editing.cadence == 'variable' %}selected{% endif %}>Tillfällig (variable)</option>
           <option value="fixed" {% if editing and editing.cadence == 'fixed' %}selected{% endif %}>Stående (fixed)</option>
         </select>
@@ -239,47 +239,47 @@
 
     <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
       <div>
-        <label class="block text-xs font-medium text-slate-600 mb-1">Grupp / Område</label>
+        <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Grupp / Område</label>
         {% set selected_cat_group = editing.group_name if editing else default_group_name %}
-        <select name="group_name" required class="w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm">
+        <select name="group_name" required class="w-full min-h-[44px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 px-3 text-sm">
           {% for grp in existing_groups %}
           <option value="{{ grp }}" {% if grp == selected_cat_group %}selected{% endif %}>{{ grp }}</option>
           {% endfor %}
         </select>
       </div>
       <div>
-        <label class="block text-xs font-medium text-slate-600 mb-1">Standardkonto</label>
-        <select name="default_account" required class="w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm">
+        <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Standardkonto</label>
+        <select name="default_account" required class="w-full min-h-[44px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 px-3 text-sm">
           {% for key, label in account_labels.items() %}
           <option value="{{ key }}" {% if editing and editing.default_account == key %}selected{% endif %}>{{ label }}</option>
           {% endfor %}
         </select>
       </div>
       <div>
-        <label class="block text-xs font-medium text-slate-600 mb-1">Standardfördelning</label>
-        <select name="default_split" required class="w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm">
+        <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Standardfördelning</label>
+        <select name="default_split" required class="w-full min-h-[44px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 px-3 text-sm">
           {% for key, label in split_labels.items() %}
           <option value="{{ key }}" {% if editing and editing.default_split == key %}selected{% endif %}>{{ label }}</option>
           {% endfor %}
         </select>
       </div>
       <div>
-        <label class="block text-xs font-medium text-slate-600 mb-1">Standardbelopp (valfritt)</label>
+        <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Standardbelopp (valfritt)</label>
         <input type="text" inputmode="decimal" name="default_amount"
                value="{{ editing.default_amount|dec_input if editing and editing.default_amount is not none else '' }}"
                placeholder="t.ex. 850"
-               class="w-full min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm" />
+               class="w-full min-h-[44px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 px-3 text-sm" />
       </div>
     </div>
 
     <div class="flex items-center gap-2 pt-1">
       <button type="submit"
-              class="min-h-[44px] px-5 rounded-xl bg-teal-700 text-white text-sm font-semibold hover:bg-teal-800">
+              class="min-h-[44px] px-5 rounded-xl bg-teal-700 dark:bg-teal-600 text-white text-sm font-semibold hover:bg-teal-800 dark:hover:bg-teal-500">
         {% if editing %}Spara ändringar{% else %}Skapa kategori{% endif %}
       </button>
       {% if editing %}
       <a href="/categories"
-         class="min-h-[44px] inline-flex items-center px-4 rounded-xl border border-slate-300 text-sm font-medium text-slate-700 hover:bg-slate-50">
+         class="min-h-[44px] inline-flex items-center px-4 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700">
         Avbryt
       </a>
       {% endif %}
@@ -287,10 +287,10 @@
   </form>
 </section>
 
-<section class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+<section class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
   <div class="overflow-x-auto">
     <table class="min-w-full text-sm">
-      <thead class="bg-slate-50 text-left text-xs uppercase text-slate-500">
+      <thead class="bg-slate-50 dark:bg-slate-800/70 text-left text-xs uppercase text-slate-500 dark:text-slate-400">
         <tr>
           <th class="px-4 py-3">Kategori</th>
           <th class="px-4 py-3">Typ / Kadens</th>
@@ -300,25 +300,25 @@
           <th class="px-4 py-3 text-right">Åtgärder</th>
         </tr>
       </thead>
-      <tbody class="divide-y divide-slate-100">
+      <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
         {% for cat in categories %}
-        <tr class="{% if not cat.is_active %}bg-slate-50 text-slate-400{% endif %}">
+        <tr class="{% if not cat.is_active %}bg-slate-50 dark:bg-slate-800/30 text-slate-400 dark:text-slate-500{% endif %}">
           <td class="px-4 py-3 font-medium">
             {{ cat.name }}
             {% if not cat.is_active %}
-            <span class="ml-1 text-xs px-2 py-0.5 rounded-full bg-slate-200 text-slate-600">Arkiverad</span>
+            <span class="ml-1 text-xs px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400">Arkiverad</span>
             {% endif %}
           </td>
           <td class="px-4 py-3">
-            <span class="inline-block px-2 py-0.5 rounded-full text-xs {% if cat.type == 'income' %}bg-emerald-100 text-emerald-800{% elif cat.type == 'allocation' %}bg-indigo-100 text-indigo-800{% elif cat.type == 'amortization' %}bg-cyan-100 text-cyan-800{% else %}bg-rose-100 text-rose-800{% endif %}">
+            <span class="inline-block px-2 py-0.5 rounded-full text-xs {% if cat.type == 'income' %}bg-emerald-100 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300{% elif cat.type == 'allocation' %}bg-indigo-100 dark:bg-indigo-900/50 text-indigo-800 dark:text-indigo-300{% elif cat.type == 'amortization' %}bg-cyan-100 dark:bg-cyan-900/50 text-cyan-800 dark:text-cyan-300{% else %}bg-rose-100 dark:bg-rose-900/50 text-rose-800 dark:text-rose-300{% endif %}">
               {{ category_type_labels.get(cat.type, cat.type) }}
             </span>
-            <span class="inline-block ml-1 px-2 py-0.5 rounded-full text-xs bg-slate-100 text-slate-700">
+            <span class="inline-block ml-1 px-2 py-0.5 rounded-full text-xs bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
               {{ 'Stående' if cat.cadence == 'fixed' else 'Tillfällig' }}
             </span>
           </td>
           <td class="px-4 py-3">{{ cat.group_name }}</td>
-          <td class="px-4 py-3 text-xs text-slate-600">
+          <td class="px-4 py-3 text-xs text-slate-600 dark:text-slate-400">
             {{ account_labels[cat.default_account] }} · {{ split_labels[cat.default_split] }}
           </td>
           <td class="px-4 py-3 text-right">
@@ -326,20 +326,20 @@
           </td>
           <td class="px-4 py-3 text-right whitespace-nowrap space-x-1">
             <a href="/categories?edit_id={{ cat.id }}{% if show_archived %}&show_archived=true{% endif %}"
-               class="inline-flex items-center min-h-[40px] px-3 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-100">
+               class="inline-flex items-center min-h-[40px] px-3 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800">
               Redigera
             </a>
             <form method="post" action="/categories/{{ cat.id }}/toggle-active" class="inline">
               <input type="hidden" name="show_archived" value="{{ 'true' if show_archived else 'false' }}" />
               <button type="submit"
-                      class="min-h-[40px] px-3 rounded-lg border border-slate-200 text-xs font-medium {% if cat.is_active %}text-amber-700 hover:bg-amber-50{% else %}text-teal-700 hover:bg-teal-50{% endif %}">
+                      class="min-h-[40px] px-3 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium {% if cat.is_active %}text-amber-700 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/50{% else %}text-teal-700 dark:text-teal-400 hover:bg-teal-50 dark:hover:bg-teal-950/50{% endif %}">
                 {% if cat.is_active %}Arkivera{% else %}Återställ{% endif %}
               </button>
             </form>
             <form method="post" action="/categories/{{ cat.id }}/delete" class="inline"
                   onsubmit="return confirm('Radera kategorin {{ cat.name }}?')">
               <button type="submit"
-                      class="min-h-[40px] px-3 rounded-lg border border-rose-200 text-xs font-medium text-rose-700 hover:bg-rose-50">
+                      class="min-h-[40px] px-3 rounded-lg border border-rose-200 dark:border-rose-900/80 text-xs font-medium text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50">
                 Ta bort
               </button>
             </form>
