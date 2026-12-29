@@ -26,7 +26,11 @@ from app.services.periods import (
     parse_budget_period,
     resolve_budget_period_for_date,
 )
-from app.services.reconciliation import calculate_monthly_reconciliation, parse_decimal
+from app.services.reconciliation import (
+    calculate_monthly_reconciliation,
+    parse_decimal,
+    settle_shared_outlays_for_account,
+)
 from app.services.swish import build_pocket_debt_context
 from app.web import build_context, format_sek, templates
 
@@ -61,13 +65,14 @@ def _current_month_summary(db: Session):
     return calculate_monthly_reconciliation(db, active_year, active_month)
 
 
-def _pocket_debt_for_summary(summary, *, redirect_to: str = "/") -> dict:
+def _pocket_debt_for_summary(summary, *, redirect_to: str = "/", source: str = "home") -> dict:
     return build_pocket_debt_context(
         summary,
         get_settings(),
         month_name=SWEDISH_MONTHS[summary.month],
         default_settlement_date=date.today().isoformat(),
         redirect_to=redirect_to,
+        source=source,
     )
 
 
@@ -118,7 +123,7 @@ def quick_expense_suggestions(db: Session = Depends(get_db)):
 
 
 @router.get("/", response_class=HTMLResponse)
-def quick_expense_page(request: Request, db: Session = Depends(get_db)):
+def transactions_page(request: Request, db: Session = Depends(get_db)):
     default_category = _get_or_create_unspecified_category(db)
     categories = _active_categories(db)
     if all(c.id != default_category.id for c in categories):
@@ -130,7 +135,7 @@ def quick_expense_page(request: Request, db: Session = Depends(get_db)):
 
     ctx = build_context(
         request,
-        active_nav="quick",
+        active_nav="transactions",
         categories=categories,
         default_category=default_category,
         default_account=default_category.default_account or "shared",
@@ -144,7 +149,7 @@ def quick_expense_page(request: Request, db: Session = Depends(get_db)):
         pocket_debt=_pocket_debt_for_summary(summary),
         description_suggestions=list_description_suggestions(db),
     )
-    return templates.TemplateResponse(request, "quick_expense.html", ctx)
+    return templates.TemplateResponse(request, "transactions.html", ctx)
 
 
 @router.post("/quick-expense", response_class=HTMLResponse)
@@ -253,61 +258,60 @@ def create_quick_expense(
         )
         account_label = ctx["account_labels"][cleaned_account]
         ctx["flash_message"] = (
-            f"Sparade utlägg: {cleaned_description} ({format_sek(parsed_amount)} · {account_label} · {cat.name})."
+            f"Sparade transaktion: {cleaned_description} ({format_sek(parsed_amount)} · {account_label} · {cat.name})."
         )
         return templates.TemplateResponse(request, "partials/recent_transactions.html", ctx)
 
     return RedirectResponse(url="/", status_code=303)
 
 
-@router.get("/register", response_class=HTMLResponse)
-def register_page(request: Request, db: Session = Depends(get_db)):
-    categories = _active_categories(db)
-    selected_cat = categories[0] if categories else None
-    default_account = selected_cat.default_account if selected_cat else "shared"
-    default_split = selected_cat.default_split if selected_cat else "50/50"
-    default_amount = selected_cat.default_amount if selected_cat else None
-
-    active_ym = get_active_budget_period(db)
-    selectable_periods = list_selectable_budget_periods(db, active_ym)
-
-    ctx = build_context(
-        request,
-        active_nav="register",
-        categories=categories,
-        selected_category=selected_cat,
-        default_account=default_account,
-        default_split=default_split,
-        default_amount=default_amount,
-        active_period_year=active_ym[0],
-        active_period_month=active_ym[1],
-        active_period_value=f"{active_ym[0]:04d}-{active_ym[1]:02d}",
-        selectable_periods=selectable_periods,
-        recent_transactions=_recent_transactions(db),
-        summary=_current_month_summary(db),
-    )
-    return templates.TemplateResponse(request, "index.html", ctx)
-
-
-@router.get("/transactions/category-defaults", response_class=HTMLResponse)
-def category_defaults(
+@router.post("/transactions/settle-outlays", response_class=HTMLResponse)
+def settle_person_outlays(
     request: Request,
-    category_id: int = Query(...),
+    account: str = Form(...),
+    source: str = Form("home"),
+    redirect_to: Optional[str] = Form(None),
     db: Session = Depends(get_db),
 ):
-    cat = db.get(Category, category_id)
-    default_account = cat.default_account if cat else "shared"
-    default_split = cat.default_split if cat else "50/50"
-    default_amount = cat.default_amount if cat else None
+    is_htmx = request.headers.get("HX-Request") == "true"
+    cleaned_account = (account or "").strip()
+    if cleaned_account not in ("user_a", "user_b"):
+        err_msg = "Ogiltig person för kvittning av utlägg."
+        if is_htmx:
+            return _htmx_recent_error(request, db, err_msg)
+        raise HTTPException(status_code=400, detail=err_msg)
 
-    ctx = build_context(
-        request,
-        default_account=default_account,
-        default_split=default_split,
-        default_amount=default_amount,
-        selected_category=cat,
+    count, total = settle_shared_outlays_for_account(db, cleaned_account)
+
+    if is_htmx:
+        if source == "month":
+            response = HTMLResponse("")
+            response.headers["HX-Refresh"] = "true"
+            return response
+        summary = _current_month_summary(db)
+        ctx = build_context(
+            request,
+            recent_transactions=_recent_transactions(db),
+            summary=summary,
+            pocket_debt=_pocket_debt_for_summary(summary),
+            oob_summary=True,
+            oob_pocket_debt=True,
+        )
+        person_name = ctx["account_labels"][cleaned_account]
+        if count > 0:
+            ctx["flash_message"] = (
+                f"Kvittade {count} utlägg ({format_sek(total)}) för {person_name}."
+            )
+        else:
+            ctx["flash_message"] = f"Det fanns inga ej kvittade utlägg för {person_name}."
+        return templates.TemplateResponse(request, "partials/recent_transactions.html", ctx)
+
+    safe_redirect = (
+        redirect_to
+        if (redirect_to and redirect_to.startswith("/") and not redirect_to.startswith("//"))
+        else "/"
     )
-    return templates.TemplateResponse(request, "partials/category_defaults.html", ctx)
+    return RedirectResponse(url=safe_redirect, status_code=303)
 
 
 @router.post("/transactions", response_class=HTMLResponse)
@@ -393,7 +397,11 @@ def create_transaction(
         )
         return templates.TemplateResponse(request, "partials/recent_transactions.html", ctx)
 
-    safe_redirect = redirect_to if (redirect_to and redirect_to.startswith("/")) else "/register"
+    safe_redirect = (
+        redirect_to
+        if (redirect_to and redirect_to.startswith("/") and not redirect_to.startswith("//"))
+        else "/"
+    )
     return RedirectResponse(url=safe_redirect, status_code=303)
 
 

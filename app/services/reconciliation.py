@@ -150,6 +150,12 @@ class MonthlyReconciliation:
     open_reimbursables: list[Transaction]
     open_reimbursables_total: Decimal
 
+    # Alla ännu ej kvittade 50/50-utlägg som ska betalas tillbaka från gemensamma kontot (oavsett period)
+    unsettled_shared_outlay_a: Decimal
+    unsettled_shared_outlay_a_count: int
+    unsettled_shared_outlay_b: Decimal
+    unsettled_shared_outlay_b_count: int
+
 
 def _calculate_envelope_summary(
     session: Session,
@@ -542,6 +548,20 @@ def calculate_monthly_reconciliation(
         sum((Decimal(t.amount) for t in open_reimbursables), ZERO)
     )
 
+    unsettled_shared_outlays = list(session.scalars(_unsettled_shared_outlays_stmt()).all())
+    unsettled_shared_outlay_a = ZERO
+    unsettled_shared_outlay_a_count = 0
+    unsettled_shared_outlay_b = ZERO
+    unsettled_shared_outlay_b_count = 0
+    for otx in unsettled_shared_outlays:
+        oamt = quantize_money(Decimal(otx.amount))
+        if otx.account == "user_a":
+            unsettled_shared_outlay_a += oamt
+            unsettled_shared_outlay_a_count += 1
+        elif otx.account == "user_b":
+            unsettled_shared_outlay_b += oamt
+            unsettled_shared_outlay_b_count += 1
+
     return MonthlyReconciliation(
         year=year,
         month=month,
@@ -592,7 +612,48 @@ def calculate_monthly_reconciliation(
         pocket_month_b=quantize_money(pocket_month_b),
         open_reimbursables=open_reimbursables,
         open_reimbursables_total=open_reimbursables_total,
+        unsettled_shared_outlay_a=quantize_money(unsettled_shared_outlay_a),
+        unsettled_shared_outlay_a_count=unsettled_shared_outlay_a_count,
+        unsettled_shared_outlay_b=quantize_money(unsettled_shared_outlay_b),
+        unsettled_shared_outlay_b_count=unsettled_shared_outlay_b_count,
     )
+
+
+def _unsettled_shared_outlays_stmt(account: Optional[str] = None):
+    """Query för alla ännu ej kvittade 50/50-utlägg som ska ersättas av gemensamma kontot."""
+    stmt = (
+        select(Transaction)
+        .join(Transaction.category)
+        .where(
+            Transaction.split_type == "50/50",
+            Transaction.is_reimbursed.is_(False),
+            Transaction.amount > ZERO,
+            Category.type != "income",
+        )
+    )
+    if account is not None:
+        stmt = stmt.where(Transaction.account == account)
+    else:
+        stmt = stmt.where(Transaction.account.in_(("user_a", "user_b")))
+    return stmt
+
+
+def settle_shared_outlays_for_account(
+    session: Session,
+    account: str,
+) -> tuple[int, Decimal]:
+    """Markerar alla ej kvittade hushållsutlägg (50/50) för en person som kvittade."""
+    if account not in ("user_a", "user_b"):
+        raise ValueError("Ogiltigt konto för kvittning av utlägg.")
+    txs = list(session.scalars(_unsettled_shared_outlays_stmt(account)).all())
+    if not txs:
+        return 0, ZERO
+    total = ZERO
+    for tx in txs:
+        tx.is_reimbursed = True
+        total += quantize_money(Decimal(tx.amount))
+    session.commit()
+    return len(txs), quantize_money(total)
 
 
 def _unique_category_name(session: Session, base_name: str, suffix: str) -> str:

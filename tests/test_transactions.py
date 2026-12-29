@@ -31,14 +31,9 @@ def test_ac1_create_edit_and_delete_category_and_envelope(client, db_session):
     assert cat.default_split == "50/50"
     assert cat.default_amount == Decimal("650.00")
 
-    register_page = client.get("/register")
-    assert register_page.status_code == 200
-    assert "Försäkring bil" in register_page.text
-
-    defaults_resp = client.get(f"/transactions/category-defaults?category_id={cat.id}")
-    assert defaults_resp.status_code == 200
-    assert 'value="user_a" selected' in defaults_resp.text
-    assert 'value="50/50" selected' in defaults_resp.text
+    home_page = client.get("/")
+    assert home_page.status_code == 200
+    assert "Försäkring bil" in home_page.text
 
     # Delete empty category works (full CRUD)
     del_cat = client.post(f"/categories/{cat.id}/delete", follow_redirects=False)
@@ -204,11 +199,11 @@ def test_archive_category_hides_from_form_but_keeps_history(client, db_session):
     db_session.refresh(cat)
     assert cat.is_active is False
 
-    register_page = client.get("/register")
-    assert register_page.status_code == 200
-    select_block = register_page.text.split('<select id="category_id"')[1].split("</select>")[0]
+    home_page = client.get("/")
+    assert home_page.status_code == 200
+    select_block = home_page.text.split('<select id="quick-category"')[1].split("</select>")[0]
     assert "Gammal prenumeration" not in select_block
-    assert "Gammal prenumeration" in register_page.text
+    assert "Gammal prenumeration" in home_page.text
 
     month_view = client.get("/month/2026/4")
     assert month_view.status_code == 200
@@ -717,8 +712,10 @@ def test_quick_expense_landing_page_defaults_and_hamburger_menu(client, db_sessi
     assert resp.status_code == 200
     html = resp.text
 
-    # Landningssidan är Snabbutlägg med Betalt av & Fördelning ovanför Beskrivning & Utlägg
-    assert "Snabbutlägg" in html
+    # Landningssidan heter Transaktioner med Inkomster/Utgifter/Netto överst och Betalt av & Fördelning ovanför Beskrivning & Belopp
+    assert "Transaktioner" in html
+    assert "Snabbutlägg" not in html
+    assert 'id="month-summary-strip"' in html
     assert 'name="description"' in html
     assert 'name="amount"' in html
     assert 'name="account"' in html
@@ -728,20 +725,25 @@ def test_quick_expense_landing_page_defaults_and_hamburger_menu(client, db_sessi
     assert 'value="50/50"' in html
     assert "Ej specificerat" in html
     assert (
-        html.index("Betalt av")
+        html.index('id="month-summary-strip"')
+        < html.index("Betalt av")
         < html.index("Fördelning")
         < html.index('id="quick-description"')
         < html.index('id="quick-amount"')
+        < html.index('id="pocket-debt-card"')
+        < html.index('id="recent-transactions"')
     )
 
-    # Hamburgermeny och alla 6 sidor finns i navigationen
+    # Hamburgermeny och alla 5 sidor finns i navigationen (Registrera är borttagen)
     assert 'id="mobile-menu-toggle"' in html
     assert 'id="mobile-menu"' in html
     assert 'href="/"' in html
-    assert 'href="/register"' in html
+    assert 'href="/register"' not in html
+    assert 'href="/month"' in html
     assert 'href="/categories"' in html
     assert 'href="/loans"' in html
     assert 'href="/insights"' in html
+    assert client.get("/register").status_code == 404
 
     # Kategorin "Ej specificerat" skapades automatiskt
     cat = db_session.scalar(select(Category).where(Category.name == "Ej specificerat"))
@@ -897,5 +899,227 @@ def test_deleted_budget_envelope_is_not_recreated_on_restart(tmp_path):
         assert session.scalars(select(BudgetEnvelope)).all() == []
 
     eng.dispose()
+
+
+def test_shared_outlays_summary_bulk_settle_and_confirmations(client, db_session, monkeypatch):
+    from app.config import Settings
+
+    custom_settings = Settings(user_a_name="Mattias", user_b_name="Anna")
+    monkeypatch.setattr("app.routes.transactions.get_settings", lambda: custom_settings)
+    monkeypatch.setattr("app.routes.monthly.get_settings", lambda: custom_settings)
+    monkeypatch.setattr("app.web.get_settings", lambda: custom_settings)
+
+    expense_cat = Category(
+        name="Mat",
+        type="expense",
+        cadence="variable",
+        group_name="Mat",
+        default_account="shared",
+        default_split="50/50",
+    )
+    income_cat = Category(
+        name="Lön",
+        type="income",
+        cadence="fixed",
+        group_name="Inkomst",
+        default_account="shared",
+        default_split="50/50",
+    )
+    db_session.add_all([expense_cat, income_cat])
+    db_session.flush()
+
+    # Mattias (user_a): två ej kvittade 50/50-utlägg över olika månader (totalt 1 250 kr)
+    mattias_tx1 = Transaction(
+        date="2026-11-28",
+        amount=Decimal("450.00"),
+        category_id=expense_cat.id,
+        account="user_a",
+        split_type="50/50",
+        is_reimbursed=False,
+        note="ICA Maxi",
+        budget_year=2026,
+        budget_month=11,
+    )
+    mattias_tx2 = Transaction(
+        date="2026-12-10",
+        amount=Decimal("800.00"),
+        category_id=expense_cat.id,
+        account="user_a",
+        split_type="50/50",
+        is_reimbursed=False,
+        note="Willys",
+        budget_year=2026,
+        budget_month=12,
+    )
+    # Redan kvittat utlägg för Mattias -> ska INTE räknas med
+    mattias_settled = Transaction(
+        date="2026-12-02",
+        amount=Decimal("300.00"),
+        category_id=expense_cat.id,
+        account="user_a",
+        split_type="50/50",
+        is_reimbursed=True,
+        note="Redan kvittad",
+        budget_year=2026,
+        budget_month=12,
+    )
+    # Fickpengsutlägg & jobbutlägg & inkomst & 0-kr-placeholder -> ska INTE räknas med i gemensamma utlägg
+    mattias_pocket = Transaction(
+        date="2026-12-11",
+        amount=Decimal("200.00"),
+        category_id=expense_cat.id,
+        account="user_a",
+        split_type="pocket_50/50",
+        is_reimbursed=False,
+        note="Bio",
+        budget_year=2026,
+        budget_month=12,
+    )
+    mattias_job = Transaction(
+        date="2026-12-12",
+        amount=Decimal("500.00"),
+        category_id=expense_cat.id,
+        account="user_a",
+        split_type="reimbursable",
+        is_reimbursed=False,
+        note="Tågbiljett jobb",
+        budget_year=2026,
+        budget_month=12,
+    )
+    mattias_income = Transaction(
+        date="2026-12-25",
+        amount=Decimal("25000.00"),
+        category_id=income_cat.id,
+        account="user_a",
+        split_type="50/50",
+        is_reimbursed=False,
+        note="Lön",
+        budget_year=2026,
+        budget_month=12,
+    )
+    mattias_zero = Transaction(
+        date="2026-12-01",
+        amount=Decimal("0.00"),
+        category_id=expense_cat.id,
+        account="user_a",
+        split_type="50/50",
+        is_reimbursed=False,
+        is_generated=True,
+        note="Stående månadspost",
+        budget_year=2026,
+        budget_month=12,
+    )
+    # Anna (user_b): ett ej kvittat 50/50-utlägg (620 kr)
+    anna_tx = Transaction(
+        date="2026-12-14",
+        amount=Decimal("620.00"),
+        category_id=expense_cat.id,
+        account="user_b",
+        split_type="50/50",
+        is_reimbursed=False,
+        note="Apoteket",
+        budget_year=2026,
+        budget_month=12,
+    )
+    db_session.add_all(
+        [
+            mattias_tx1,
+            mattias_tx2,
+            mattias_settled,
+            mattias_pocket,
+            mattias_job,
+            mattias_income,
+            mattias_zero,
+            anna_tx,
+        ]
+    )
+    db_session.commit()
+
+    home = client.get("/")
+    assert home.status_code == 200
+    html = home.text
+
+    # Boxen Skulder sinsemellan visar varje persons ej kvittade utlägg mot gemensamma kontot
+    assert "Utlägg att betala från gemensamma kontot" in html
+    assert "1 250 kr" in html
+    assert "2 ej kvittade utlägg" in html
+    assert "620 kr" in html
+    assert "1 ej kvittat utlägg" in html
+    assert "Kvitta alla för Mattias" in html
+    assert "Kvitta alla för Anna" in html
+
+    # Extra bekräftelse (hx-confirm) krävs både för bulk-kvittning och för enskilda utlägg
+    assert (
+        'hx-confirm="Markera alla 2 ej kvittade utlägg (1 250 kr) för Mattias som kvittade?"'
+        in html
+    )
+    assert (
+        'hx-confirm="Markera 1 ej kvittat utlägg (620 kr) för Anna som kvittat?"'
+        in html
+    )
+    assert 'hx-confirm="Markera Willys (800 kr) som kvittad?"' in html
+    assert "hx-confirm=\"Ta bort markeringen 'Kvittad' på Redan kvittad (300 kr)?\"" in html
+    assert 'hx-confirm="Markera Tågbiljett jobb (500 kr) som ersatt?"' in html
+
+    # Även månadsvyn har bekräftelse på Markera ersatt för jobbutlägg
+    month_html = client.get("/month/2026/12").text
+    assert 'data-confirm="Markera Tågbiljett jobb (500 kr) som ersatt?"' in month_html
+    assert 'onsubmit="return confirm(this.dataset.confirm)"' in month_html
+
+    # Bulk-kvitta alla för Mattias via HTMX (source=home)
+    settle_mattias = client.post(
+        "/transactions/settle-outlays",
+        headers={"HX-Request": "true"},
+        data={"account": "user_a", "source": "home"},
+    )
+    assert settle_mattias.status_code == 200
+    assert "Kvittade 2 utlägg (1 250 kr) för Mattias." in settle_mattias.text
+    assert 'id="pocket-debt-card"' in settle_mattias.text
+    assert 'hx-swap-oob="outerHTML"' in settle_mattias.text
+    assert "Kvitta alla för Mattias" not in settle_mattias.text
+    assert "Kvitta alla för Anna" in settle_mattias.text
+
+    # Verifiera i databasen att enbart Mattias 50/50-utlägg (> 0 kr) kvittades
+    for tx in (
+        mattias_tx1,
+        mattias_tx2,
+        mattias_settled,
+        mattias_pocket,
+        mattias_job,
+        mattias_income,
+        mattias_zero,
+        anna_tx,
+    ):
+        db_session.refresh(tx)
+
+    assert mattias_tx1.is_reimbursed is True
+    assert mattias_tx2.is_reimbursed is True
+    assert mattias_settled.is_reimbursed is True
+    assert mattias_pocket.is_reimbursed is False
+    assert mattias_job.is_reimbursed is False
+    assert mattias_income.is_reimbursed is False
+    assert mattias_zero.is_reimbursed is False
+    assert anna_tx.is_reimbursed is False
+
+    # Bulk-kvitta alla för Anna från månadsvyn (source=month -> HX-Refresh: true)
+    settle_anna = client.post(
+        "/transactions/settle-outlays",
+        headers={"HX-Request": "true"},
+        data={"account": "user_b", "source": "month"},
+    )
+    assert settle_anna.status_code == 200
+    assert settle_anna.headers.get("HX-Refresh") == "true"
+    db_session.refresh(anna_tx)
+    assert anna_tx.is_reimbursed is True
+
+    # Ogiltigt konto avvisas med 400
+    bad_account = client.post(
+        "/transactions/settle-outlays",
+        headers={"HX-Request": "true"},
+        data={"account": "shared", "source": "home"},
+    )
+    assert bad_account.status_code == 400
+    assert bad_account.headers.get("X-HTMX-Error-Swap") == "true"
+
 
 

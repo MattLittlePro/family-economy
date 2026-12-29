@@ -146,6 +146,8 @@ def monthly_view(
         settings,
         month_name=SWEDISH_MONTHS[month],
         default_settlement_date=default_settlement_date,
+        redirect_to=f"/month/{year}/{month}",
+        source="month",
     )
 
     ctx = build_context(
