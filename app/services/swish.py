@@ -83,8 +83,9 @@ def build_pocket_debt_context(
     month_name: str,
     default_settlement_date: str,
     redirect_to: str = "",
+    source: str = "home",
 ) -> dict:
-    """Bygger template-kontext för boxen 'Skulder sinsemellan (ur fickpengar)'."""
+    """Bygger template-kontext för boxen 'Skulder sinsemellan'."""
     swish = None
     if rec.pocket_ab_balance != 0:
         if rec.pocket_ab_balance > 0:
@@ -111,6 +112,21 @@ def build_pocket_debt_context(
             ),
         }
 
+    shared_outlays = [
+        {
+            "account": "user_a",
+            "name": settings.user_a_name,
+            "amount": rec.unsettled_shared_outlay_a,
+            "count": rec.unsettled_shared_outlay_a_count,
+        },
+        {
+            "account": "user_b",
+            "name": settings.user_b_name,
+            "amount": rec.unsettled_shared_outlay_b,
+            "count": rec.unsettled_shared_outlay_b_count,
+        },
+    ]
+
     return {
         "year": rec.year,
         "month": rec.month,
@@ -119,5 +135,8 @@ def build_pocket_debt_context(
         "month_b": rec.pocket_month_b,
         "default_settlement_date": default_settlement_date,
         "redirect_to": redirect_to,
+        "source": source,
         "swish": swish,
+        "shared_outlays": shared_outlays,
+        "shared_outlays_total": rec.unsettled_shared_outlay_a + rec.unsettled_shared_outlay_b,
     }

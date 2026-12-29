@@ -40,7 +40,7 @@ def test_sqlite_wal_mode_and_seed(tmp_path: Path):
 
 
 def test_dark_mode_toggle_and_persistence_config(client):
-    for path in ("/", "/register", "/month", "/categories", "/loans", "/insights"):
+    for path in ("/", "/month", "/categories", "/loans", "/insights"):
         resp = client.get(path)
         assert resp.status_code == 200, f"Failed to load {path}"
         html = resp.text
@@ -49,6 +49,8 @@ def test_dark_mode_toggle_and_persistence_config(client):
         assert "fe_theme" in html
         assert "prefers-color-scheme" not in html
         assert "dark:bg-slate-950" in html
+
+    assert client.get("/register").status_code == 404
 
     insights_html = client.get("/insights").text
     assert "fe:themechange" in insights_html

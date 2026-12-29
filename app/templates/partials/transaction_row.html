@@ -50,17 +50,25 @@
     </span>
     <div class="flex items-center gap-1.5">
       {% if can_settle %}
-      <label title="Markera utlägget som kvittat/överfört"
-             class="inline-flex items-center gap-1.5 min-h-[44px] px-2.5 rounded-lg border text-xs font-medium cursor-pointer select-none {% if tx.is_reimbursed %}border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300{% else %}border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700{% endif %}">
-        <input type="checkbox"
-               {% if tx.is_reimbursed %}checked{% endif %}
-               hx-post="/transactions/{{ tx.id }}/toggle-reimbursed?source={{ source|default('home') }}"
-               hx-target="#tx-row-{{ tx.id }}"
-               hx-swap="outerHTML"
-               hx-disabled-elt="this"
-               class="h-4 w-4 rounded border-slate-300 dark:border-slate-600 text-emerald-700 dark:text-emerald-500 focus:ring-emerald-600 cursor-pointer" />
-        <span>{% if tx.split_type == 'reimbursable' %}Ersatt{% else %}Kvittad{% endif %}</span>
-      </label>
+      {% set settle_target_label = tx.note or tx.category.name %}
+      {% set settle_word = 'ersatt' if tx.split_type == 'reimbursable' else 'kvittad' %}
+      {% set settle_word_cap = 'Ersatt' if tx.split_type == 'reimbursable' else 'Kvittad' %}
+      <button type="button"
+              role="checkbox"
+              aria-checked="{{ 'true' if tx.is_reimbursed else 'false' }}"
+              title="{% if tx.is_reimbursed %}Ta bort markeringen som {{ settle_word }}{% else %}Markera utlägget som {{ settle_word }}{% endif %}"
+              hx-post="/transactions/{{ tx.id }}/toggle-reimbursed?source={{ source|default('home') }}"
+              hx-target="#tx-row-{{ tx.id }}"
+              hx-swap="outerHTML"
+              hx-disabled-elt="this"
+              hx-confirm="{% if tx.is_reimbursed %}Ta bort markeringen '{{ settle_word_cap }}' på {{ settle_target_label }} ({{ tx.amount|sek }})?{% else %}Markera {{ settle_target_label }} ({{ tx.amount|sek }}) som {{ settle_word }}?{% endif %}"
+              class="inline-flex items-center gap-1.5 min-h-[44px] px-2.5 rounded-lg border text-xs font-medium cursor-pointer select-none transition {% if tx.is_reimbursed %}border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-950/80{% else %}border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700{% endif %}">
+        <span aria-hidden="true"
+              class="inline-flex h-4 w-4 items-center justify-center rounded border text-[11px] leading-none {% if tx.is_reimbursed %}border-emerald-600 dark:border-emerald-500 bg-emerald-600 dark:bg-emerald-500 text-white{% else %}border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900{% endif %}">
+          {% if tx.is_reimbursed %}✓{% endif %}
+        </span>
+        <span>{{ settle_word_cap }}</span>
+      </button>
       {% endif %}
       <button type="button"
               hx-get="/transactions/{{ tx.id }}/edit?source={{ source|default('home') }}"

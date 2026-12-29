@@ -1,0 +1,566 @@
+{% extends "base.html" %}
+{% block title %}Transaktioner – {{ settings.app_title }}{% endblock %}
+
+{% block content %}
+<div class="max-w-xl mx-auto space-y-5">
+  {% include "partials/summary_strip.html" %}
+
+  <section class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-4 sm:p-6">
+    <div class="flex items-center justify-between gap-2 mb-4">
+      <div>
+        <h1 class="text-xl font-bold text-slate-900 dark:text-slate-100">Transaktioner</h1>
+        <p class="text-xs text-slate-500 dark:text-slate-400">Fyll i beskrivning och belopp – ditt val av betalare koms ihåg på enheten.</p>
+      </div>
+      <button id="quick-category-badge"
+              type="button"
+              title="Klicka för att ändra kategori"
+              class="shrink-0 min-h-[32px] text-xs font-medium px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition inline-flex items-center gap-1">
+        <span id="quick-category-badge-label">{{ default_category.name }}</span>
+        <span class="opacity-60">▾</span>
+      </button>
+    </div>
+
+    <form id="quick-expense-form"
+          hx-post="/quick-expense"
+          hx-target="#recent-transactions"
+          hx-swap="outerHTML"
+          hx-on::after-request="if(event.detail.successful && window.__resetQuickExpenseForm){ window.__resetQuickExpenseForm(); }"
+          class="space-y-4">
+
+      <fieldset>
+        <div class="flex items-baseline justify-between gap-2 mb-1.5">
+          <legend class="text-sm font-semibold text-slate-700 dark:text-slate-300">Betalt av</legend>
+          <span class="text-[11px] text-slate-400 dark:text-slate-500">Sparas på denna enhet</span>
+        </div>
+        <div class="grid grid-cols-3 gap-2">
+          <label class="block cursor-pointer">
+            <input type="radio"
+                   name="account"
+                   value="user_a"
+                   required
+                   class="sr-only peer" />
+            <div class="min-h-[48px] px-2.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-semibold text-sm flex items-center justify-center text-center leading-tight transition hover:bg-slate-50 dark:hover:bg-slate-700 peer-checked:bg-teal-700 dark:peer-checked:bg-teal-600 peer-checked:text-white peer-checked:border-teal-700 dark:peer-checked:border-teal-500 peer-checked:shadow-sm peer-focus-visible:ring-2 peer-focus-visible:ring-teal-600 dark:peer-focus-visible:ring-teal-400">
+              <span>{{ settings.user_a_name }}</span>
+            </div>
+          </label>
+          <label class="block cursor-pointer">
+            <input type="radio"
+                   name="account"
+                   value="user_b"
+                   class="sr-only peer" />
+            <div class="min-h-[48px] px-2.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-semibold text-sm flex items-center justify-center text-center leading-tight transition hover:bg-slate-50 dark:hover:bg-slate-700 peer-checked:bg-teal-700 dark:peer-checked:bg-teal-600 peer-checked:text-white peer-checked:border-teal-700 dark:peer-checked:border-teal-500 peer-checked:shadow-sm peer-focus-visible:ring-2 peer-focus-visible:ring-teal-600 dark:peer-focus-visible:ring-teal-400">
+              <span>{{ settings.user_b_name }}</span>
+            </div>
+          </label>
+          <label class="block cursor-pointer">
+            <input type="radio"
+                   name="account"
+                   value="shared"
+                   class="sr-only peer" />
+            <div class="min-h-[48px] px-2.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-semibold text-sm flex items-center justify-center text-center leading-tight transition hover:bg-slate-50 dark:hover:bg-slate-700 peer-checked:bg-teal-700 dark:peer-checked:bg-teal-600 peer-checked:text-white peer-checked:border-teal-700 dark:peer-checked:border-teal-500 peer-checked:shadow-sm peer-focus-visible:ring-2 peer-focus-visible:ring-teal-600 dark:peer-focus-visible:ring-teal-400">
+              <span>Gemensamt</span>
+            </div>
+          </label>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Fördelning</legend>
+        <div class="space-y-2">
+          <label class="block cursor-pointer">
+            <input id="split-default-50-50"
+                   type="radio"
+                   name="split_type"
+                   value="50/50"
+                   checked
+                   required
+                   class="sr-only peer" />
+            <div class="min-h-[50px] px-4 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-slate-800 dark:text-slate-200 font-semibold text-sm flex items-center justify-between transition hover:bg-slate-100 dark:hover:bg-slate-700 peer-checked:bg-teal-700 dark:peer-checked:bg-teal-600 peer-checked:text-white peer-checked:border-teal-700 dark:peer-checked:border-teal-500 peer-checked:shadow-sm peer-focus-visible:ring-2 peer-focus-visible:ring-teal-600 dark:peer-focus-visible:ring-teal-400">
+              <span>{{ split_labels["50/50"] }}</span>
+              <span class="text-xs opacity-80">Standard</span>
+            </div>
+          </label>
+
+          <div class="grid grid-cols-2 gap-2">
+            {% for key, label in split_labels.items() %}
+              {% if key != "50/50" %}
+              <label class="block cursor-pointer">
+                <input type="radio"
+                       name="split_type"
+                       value="{{ key }}"
+                       class="sr-only peer" />
+                <div class="min-h-[46px] px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-medium text-xs sm:text-sm flex items-center justify-center text-center leading-tight transition hover:bg-slate-50 dark:hover:bg-slate-700 peer-checked:bg-teal-700 dark:peer-checked:bg-teal-600 peer-checked:text-white peer-checked:border-teal-700 dark:peer-checked:border-teal-500 peer-checked:shadow-sm peer-focus-visible:ring-2 peer-focus-visible:ring-teal-600 dark:peer-focus-visible:ring-teal-400">
+                  <span>{{ label }}</span>
+                </div>
+              </label>
+              {% endif %}
+            {% endfor %}
+          </div>
+        </div>
+      </fieldset>
+
+      <div>
+        <label for="quick-description" class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+          Beskrivning
+        </label>
+        <div class="relative">
+          <input id="quick-description"
+                 name="description"
+                 type="text"
+                 required
+                 autocomplete="off"
+                 role="combobox"
+                 aria-autocomplete="list"
+                 aria-expanded="false"
+                 aria-controls="quick-description-suggestions"
+                 enterkeyhint="next"
+                 placeholder="t.ex. Bensin, Ica, Hundvakt..."
+                 class="w-full min-h-[52px] rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-4 text-base text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-teal-600 dark:focus:border-teal-500 focus:ring-2 focus:ring-teal-600/20 dark:focus:ring-teal-500/30 focus:outline-none" />
+          <ul id="quick-description-suggestions"
+              role="listbox"
+              class="hidden absolute z-30 left-0 right-0 mt-1 max-h-64 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-lg divide-y divide-slate-100 dark:divide-slate-700">
+          </ul>
+        </div>
+        <div id="quick-category-hint"
+             class="hidden mt-1.5 flex items-center justify-between gap-2 text-xs text-teal-800 dark:text-teal-200 bg-teal-50/70 dark:bg-teal-950/50 border border-teal-100 dark:border-teal-800 rounded-lg px-2.5 py-1.5">
+          <span id="quick-category-hint-text"></span>
+          <button id="quick-category-hint-change"
+                  type="button"
+                  class="shrink-0 font-semibold text-teal-700 dark:text-teal-300 hover:underline">
+            Ändra
+          </button>
+        </div>
+      </div>
+
+      <div>
+        <label for="quick-amount" class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+          Belopp (kr)
+        </label>
+        <div class="relative">
+          <input id="quick-amount"
+                 name="amount"
+                 type="text"
+                 inputmode="decimal"
+                 required
+                 autocomplete="off"
+                 enterkeyhint="done"
+                 placeholder="0"
+                 class="w-full min-h-[56px] rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 pl-4 pr-12 text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100 placeholder:text-slate-300 dark:placeholder:text-slate-600 focus:border-teal-600 dark:focus:border-teal-500 focus:ring-2 focus:ring-teal-600/20 dark:focus:ring-teal-500/30 focus:outline-none" />
+          <span class="pointer-events-none absolute inset-y-0 right-4 flex items-center text-base font-semibold text-slate-400 dark:text-slate-500">
+            {{ settings.currency }}
+          </span>
+        </div>
+      </div>
+
+      <button type="submit"
+              class="w-full min-h-[54px] px-6 rounded-xl bg-teal-700 dark:bg-teal-600 text-white font-semibold text-base shadow-sm hover:bg-teal-800 dark:hover:bg-teal-500 active:scale-[0.99] transition">
+        Spara transaktion
+      </button>
+
+      <details id="quick-more-options" class="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40">
+        <summary class="cursor-pointer select-none px-3.5 py-2.5 text-xs font-medium text-slate-600 dark:text-slate-300 flex items-center justify-between gap-2 list-none">
+          <span>Fler val (kategori, datum, period, betalsätt)</span>
+          <span class="text-slate-400 dark:text-slate-500">{{ swedish_months[active_period_month][:3] }} {{ active_period_year }} ▾</span>
+        </summary>
+        <div class="px-3.5 pb-3.5 pt-2 border-t border-slate-200/80 dark:border-slate-700/80 grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="quick-category" class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Kategori</label>
+            <select id="quick-category"
+                    name="category_id"
+                    data-default-id="{{ default_category.id }}"
+                    class="w-full min-h-[44px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 px-3 text-sm focus:border-teal-600 dark:focus:border-teal-500 focus:outline-none">
+              {% for cat in categories %}
+              <option value="{{ cat.id }}"
+                      data-name="{{ cat.name }}"
+                      data-group="{{ cat.group_name }}"
+                      {% if cat.id == default_category.id %}selected{% endif %}>
+                {% if cat.type == 'income' %}[+] {% elif cat.type == 'allocation' %}[→] {% elif cat.type == 'amortization' %}[↓] {% endif %}{{ cat.name }} ({{ cat.group_name }})
+              </option>
+              {% endfor %}
+            </select>
+          </div>
+
+          <div>
+            <label for="quick-budget-period" class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Budgetperiod</label>
+            <select id="quick-budget-period" name="budget_period"
+                    class="w-full min-h-[44px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 px-3 text-sm focus:border-teal-600 dark:focus:border-teal-500 focus:outline-none">
+              {% for opt in selectable_periods %}
+              <option value="{{ opt.value }}" {% if opt.value == active_period_value %}selected{% endif %}>
+                {{ swedish_months[opt.month] }} {{ opt.year }}{% if opt.is_active %} (aktiv){% elif opt.is_closed %} (avslutad){% endif %}
+              </option>
+              {% endfor %}
+            </select>
+          </div>
+
+          <div>
+            <label for="quick-date" class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Datum</label>
+            <input id="quick-date" name="date" type="date" value="{{ today }}"
+                   class="w-full min-h-[44px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 px-3 text-sm focus:border-teal-600 dark:focus:border-teal-500 focus:outline-none" />
+          </div>
+
+          <div>
+            <label for="quick-payment-method" class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Betalsätt</label>
+            <select id="quick-payment-method" name="payment_method"
+                    class="w-full min-h-[44px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 px-3 text-sm focus:border-teal-600 dark:focus:border-teal-500 focus:outline-none">
+              {% for key, label in payment_method_labels.items() %}
+              <option value="{{ key }}">{{ label }}</option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+      </details>
+    </form>
+  </section>
+
+  {% include "partials/pocket_debt_card.html" %}
+  {% include "partials/recent_transactions.html" %}
+</div>
+
+<script id="quick-description-suggestions-data" type="application/json">{{ description_suggestions | tojson }}</script>
+<script>
+  (function () {
+    const STORAGE_KEY = 'fe_quick_expense_account';
+    const form = document.getElementById('quick-expense-form');
+    if (!form) return;
+
+    // 1. Kom ihåg valt betalarkonto på enheten
+    const radios = form.querySelectorAll('input[name="account"]');
+    try {
+      const saved = window.localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        radios.forEach(function (radio) {
+          if (radio.value === saved) {
+            radio.checked = true;
+          }
+        });
+      }
+    } catch (_) {
+      // Ignorera om localStorage inte är tillgängligt
+    }
+
+    radios.forEach(function (radio) {
+      radio.addEventListener('change', function () {
+        if (radio.checked) {
+          try {
+            window.localStorage.setItem(STORAGE_KEY, radio.value);
+          } catch (_) {}
+        }
+      });
+    });
+
+    // 2. Autocomplete & automatisk kategorikoppling för Beskrivning
+    const descInput = document.getElementById('quick-description');
+    const amountInput = document.getElementById('quick-amount');
+    const suggestionsEl = document.getElementById('quick-description-suggestions');
+    const categorySelect = document.getElementById('quick-category');
+    const badgeBtn = document.getElementById('quick-category-badge');
+    const badgeLabel = document.getElementById('quick-category-badge-label');
+    const hintBox = document.getElementById('quick-category-hint');
+    const hintText = document.getElementById('quick-category-hint-text');
+    const hintChangeBtn = document.getElementById('quick-category-hint-change');
+    const moreOptions = document.getElementById('quick-more-options');
+    const dataNode = document.getElementById('quick-description-suggestions-data');
+
+    let suggestions = [];
+    if (dataNode) {
+      try {
+        suggestions = JSON.parse(dataNode.textContent || '[]');
+      } catch (_) {
+        suggestions = [];
+      }
+    }
+
+    const defaultCategoryId = categorySelect ? String(categorySelect.dataset.defaultId || '') : '';
+    let manualCategoryOverride = false;
+    let currentMatches = [];
+    let activeIndex = -1;
+
+    function normalizeText(value) {
+      return (value || '').trim().replace(/\s+/g, ' ').toLowerCase();
+    }
+
+    function hasCategoryOption(catId) {
+      if (!categorySelect) return false;
+      return Array.from(categorySelect.options).some(function (opt) {
+        return String(opt.value) === String(catId);
+      });
+    }
+
+    function updateCategoryBadge(isAuto) {
+      if (!categorySelect || !badgeBtn || !badgeLabel) return;
+      const opt = categorySelect.selectedOptions[0];
+      if (!opt) return;
+      const name = opt.dataset.name || opt.textContent;
+      const group = opt.dataset.group || '';
+      const isDefault = String(opt.value) === defaultCategoryId;
+
+      badgeLabel.textContent = !isDefault && group ? `${name} · ${group}` : name;
+      badgeBtn.classList.toggle('bg-teal-100', !isDefault);
+      badgeBtn.classList.toggle('dark:bg-teal-900/60', !isDefault);
+      badgeBtn.classList.toggle('text-teal-900', !isDefault);
+      badgeBtn.classList.toggle('dark:text-teal-200', !isDefault);
+      badgeBtn.classList.toggle('hover:bg-teal-200', !isDefault);
+      badgeBtn.classList.toggle('dark:hover:bg-teal-900', !isDefault);
+      badgeBtn.classList.toggle('bg-slate-100', isDefault);
+      badgeBtn.classList.toggle('dark:bg-slate-800', isDefault);
+      badgeBtn.classList.toggle('text-slate-700', isDefault);
+      badgeBtn.classList.toggle('dark:text-slate-300', isDefault);
+      badgeBtn.classList.toggle('hover:bg-slate-200', isDefault);
+      badgeBtn.classList.toggle('dark:hover:bg-slate-700', isDefault);
+
+      if (hintBox && hintText) {
+        if (!isDefault && isAuto) {
+          hintText.textContent = group
+            ? `Auto-vald kategori: ${name} (${group})`
+            : `Auto-vald kategori: ${name}`;
+          hintBox.classList.remove('hidden');
+        } else {
+          hintBox.classList.add('hidden');
+        }
+      }
+    }
+
+    function setCategoryId(catId, isAuto) {
+      if (!categorySelect) return;
+      if (hasCategoryOption(catId)) {
+        categorySelect.value = String(catId);
+        updateCategoryBadge(isAuto);
+      }
+    }
+
+    function findAutoMatch(rawText) {
+      const norm = normalizeText(rawText);
+      if (!norm) return null;
+
+      let exact = null;
+      let firstWordMatch = null;
+      const firstWord = norm.split(' ')[0];
+
+      for (let i = 0; i < suggestions.length; i++) {
+        const s = suggestions[i];
+        if (!s.is_specific) continue;
+        if (s.normalized_key === norm) {
+          exact = s;
+          break;
+        }
+        if (!firstWordMatch && s.normalized_key === firstWord) {
+          firstWordMatch = s;
+        }
+      }
+      return exact || firstWordMatch;
+    }
+
+    function syncAutoCategoryFromInput() {
+      if (!descInput || manualCategoryOverride) return;
+      const match = findAutoMatch(descInput.value);
+      if (match && hasCategoryOption(match.category_id)) {
+        setCategoryId(match.category_id, true);
+      } else if (defaultCategoryId) {
+        setCategoryId(defaultCategoryId, false);
+      }
+    }
+
+    function closeDropdown() {
+      if (!suggestionsEl || !descInput) return;
+      suggestionsEl.classList.add('hidden');
+      descInput.setAttribute('aria-expanded', 'false');
+      currentMatches = [];
+      activeIndex = -1;
+    }
+
+    function filterSuggestions(rawQuery) {
+      const q = normalizeText(rawQuery);
+      if (!q) return [];
+      const prefixMatches = [];
+      const containsMatches = [];
+
+      for (let i = 0; i < suggestions.length; i++) {
+        const s = suggestions[i];
+        if (s.normalized_key.startsWith(q)) {
+          prefixMatches.push(s);
+        } else if (s.normalized_key.indexOf(q) !== -1) {
+          containsMatches.push(s);
+        }
+      }
+      return prefixMatches.concat(containsMatches).slice(0, 6);
+    }
+
+    function selectSuggestion(item, moveToAmount) {
+      if (!descInput || !item) return;
+      descInput.value = item.description;
+      if (!manualCategoryOverride && item.is_specific && hasCategoryOption(item.category_id)) {
+        setCategoryId(item.category_id, true);
+      } else {
+        syncAutoCategoryFromInput();
+      }
+      closeDropdown();
+      if (moveToAmount && amountInput) {
+        amountInput.focus();
+      }
+    }
+
+    function renderDropdown(matches) {
+      if (!suggestionsEl || !descInput) return;
+      currentMatches = matches;
+      activeIndex = -1;
+      suggestionsEl.innerHTML = '';
+
+      if (!matches.length) {
+        closeDropdown();
+        return;
+      }
+
+      matches.forEach(function (item, idx) {
+        const li = document.createElement('li');
+        li.setAttribute('role', 'option');
+        li.dataset.index = String(idx);
+        li.className =
+          'px-3.5 py-2.5 min-h-[44px] flex items-center justify-between gap-2 cursor-pointer text-sm hover:bg-teal-50 dark:hover:bg-teal-950/60 transition';
+
+        const left = document.createElement('span');
+        left.className = 'font-medium text-slate-900 dark:text-slate-100 truncate';
+        left.textContent = item.description;
+        li.appendChild(left);
+
+        if (item.is_specific) {
+          const right = document.createElement('span');
+          right.className =
+            'shrink-0 text-[11px] font-medium px-2 py-0.5 rounded-full bg-teal-50 dark:bg-teal-950/60 text-teal-800 dark:text-teal-300 border border-teal-200 dark:border-teal-800';
+          right.textContent = item.group_name
+            ? `${item.category_name} · ${item.group_name}`
+            : item.category_name;
+          li.appendChild(right);
+        }
+
+        li.addEventListener('pointerdown', function (evt) {
+          evt.preventDefault();
+          selectSuggestion(item, true);
+        });
+        suggestionsEl.appendChild(li);
+      });
+
+      suggestionsEl.classList.remove('hidden');
+      descInput.setAttribute('aria-expanded', 'true');
+    }
+
+    function highlightActiveOption() {
+      if (!suggestionsEl) return;
+      const items = suggestionsEl.querySelectorAll('li');
+      items.forEach(function (li, idx) {
+        li.classList.toggle('bg-teal-50', idx === activeIndex);
+        li.classList.toggle('dark:bg-teal-950/60', idx === activeIndex);
+        li.setAttribute('aria-selected', idx === activeIndex ? 'true' : 'false');
+      });
+    }
+
+    function openManualCategoryPicker() {
+      if (moreOptions) {
+        moreOptions.open = true;
+      }
+      if (categorySelect) {
+        categorySelect.focus();
+        categorySelect.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+    }
+
+    if (badgeBtn) {
+      badgeBtn.addEventListener('click', openManualCategoryPicker);
+    }
+    if (hintChangeBtn) {
+      hintChangeBtn.addEventListener('click', openManualCategoryPicker);
+    }
+
+    if (categorySelect) {
+      categorySelect.addEventListener('change', function () {
+        manualCategoryOverride = true;
+        updateCategoryBadge(false);
+      });
+    }
+
+    if (descInput) {
+      descInput.addEventListener('input', function () {
+        syncAutoCategoryFromInput();
+        const matches = filterSuggestions(descInput.value);
+        // Dölj dropdown om enda träffen redan är exakt ifylld
+        if (
+          matches.length === 1 &&
+          matches[0].normalized_key === normalizeText(descInput.value)
+        ) {
+          closeDropdown();
+          return;
+        }
+        renderDropdown(matches);
+      });
+
+      descInput.addEventListener('focus', function () {
+        const matches = filterSuggestions(descInput.value);
+        if (
+          matches.length === 1 &&
+          matches[0].normalized_key === normalizeText(descInput.value)
+        ) {
+          return;
+        }
+        renderDropdown(matches);
+      });
+
+      descInput.addEventListener('blur', function () {
+        syncAutoCategoryFromInput();
+        window.setTimeout(closeDropdown, 150);
+      });
+
+      descInput.addEventListener('keydown', function (evt) {
+        if (!currentMatches.length) return;
+        if (evt.key === 'ArrowDown') {
+          evt.preventDefault();
+          activeIndex = (activeIndex + 1) % currentMatches.length;
+          highlightActiveOption();
+        } else if (evt.key === 'ArrowUp') {
+          evt.preventDefault();
+          activeIndex = activeIndex <= 0 ? currentMatches.length - 1 : activeIndex - 1;
+          highlightActiveOption();
+        } else if (evt.key === 'Enter' && activeIndex >= 0) {
+          evt.preventDefault();
+          selectSuggestion(currentMatches[activeIndex], true);
+        } else if (evt.key === 'Tab') {
+          const targetIdx = activeIndex >= 0 ? activeIndex : 0;
+          const q = normalizeText(descInput.value);
+          if (currentMatches[targetIdx] && currentMatches[targetIdx].normalized_key.startsWith(q)) {
+            selectSuggestion(currentMatches[targetIdx], false);
+          }
+        } else if (evt.key === 'Escape') {
+          closeDropdown();
+        }
+      });
+    }
+
+    function refreshSuggestions() {
+      window.fetch('/quick-expense/suggestions', { headers: { Accept: 'application/json' } })
+        .then(function (resp) {
+          return resp.ok ? resp.json() : null;
+        })
+        .then(function (data) {
+          if (Array.isArray(data)) {
+            suggestions = data;
+          }
+        })
+        .catch(function () {});
+    }
+
+    window.__resetQuickExpenseForm = function () {
+      if (descInput) descInput.value = '';
+      if (amountInput) amountInput.value = '';
+      const defRadio = form.querySelector('#split-default-50-50');
+      if (defRadio) defRadio.checked = true;
+      manualCategoryOverride = false;
+      if (defaultCategoryId) {
+        setCategoryId(defaultCategoryId, false);
+      }
+      closeDropdown();
+      if (descInput) descInput.focus();
+      refreshSuggestions();
+    };
+
+    updateCategoryBadge(false);
+  })();
+</script>
+{% endblock %}
