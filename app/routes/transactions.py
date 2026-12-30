@@ -269,6 +269,8 @@ def create_quick_expense(
 def settle_person_outlays(
     request: Request,
     account: str = Form(...),
+    year: Optional[int] = Form(None),
+    month: Optional[int] = Form(None),
     source: str = Form("home"),
     redirect_to: Optional[str] = Form(None),
     db: Session = Depends(get_db),
@@ -281,7 +283,22 @@ def settle_person_outlays(
             return _htmx_recent_error(request, db, err_msg)
         raise HTTPException(status_code=400, detail=err_msg)
 
-    count, total = settle_shared_outlays_for_account(db, cleaned_account)
+    if year is not None and month is not None:
+        if not (2000 <= year <= 2100) or not (1 <= month <= 12):
+            err_msg = "Ogiltig budgetperiod."
+            if is_htmx:
+                return _htmx_recent_error(request, db, err_msg)
+            raise HTTPException(status_code=400, detail=err_msg)
+        target_year, target_month = year, month
+    else:
+        target_year, target_month = get_active_budget_period(db)
+
+    count, total = settle_shared_outlays_for_account(
+        db,
+        cleaned_account,
+        year=target_year,
+        month=target_month,
+    )
 
     if is_htmx:
         if source == "month":

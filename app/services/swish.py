@@ -112,18 +112,39 @@ def build_pocket_debt_context(
             ),
         }
 
+    def _format_outlay_items(txs) -> list[dict]:
+        items: list[dict] = []
+        for tx in txs:
+            cat_name = tx.category.name if tx.category is not None else ""
+            cat_type = tx.category.type if tx.category is not None else "expense"
+            label = tx.note or cat_name
+            items.append(
+                {
+                    "id": tx.id,
+                    "date": tx.date,
+                    "label": label,
+                    "category_name": cat_name,
+                    "category_type": cat_type,
+                    "is_generated": bool(tx.is_generated),
+                    "amount": tx.amount,
+                }
+            )
+        return items
+
     shared_outlays = [
         {
             "account": "user_a",
             "name": settings.user_a_name,
             "amount": rec.unsettled_shared_outlay_a,
             "count": rec.unsettled_shared_outlay_a_count,
+            "outlays": _format_outlay_items(rec.unsettled_shared_outlays_a),
         },
         {
             "account": "user_b",
             "name": settings.user_b_name,
             "amount": rec.unsettled_shared_outlay_b,
             "count": rec.unsettled_shared_outlay_b_count,
+            "outlays": _format_outlay_items(rec.unsettled_shared_outlays_b),
         },
     ]
 

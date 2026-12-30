@@ -150,11 +150,13 @@ class MonthlyReconciliation:
     open_reimbursables: list[Transaction]
     open_reimbursables_total: Decimal
 
-    # Alla ännu ej kvittade 50/50-utlägg som ska betalas tillbaka från gemensamma kontot (oavsett period)
+    # Ej kvittade 50/50-utlägg i vald budgetperiod som ska betalas tillbaka från gemensamma kontot
     unsettled_shared_outlay_a: Decimal
     unsettled_shared_outlay_a_count: int
+    unsettled_shared_outlays_a: list[Transaction]
     unsettled_shared_outlay_b: Decimal
     unsettled_shared_outlay_b_count: int
+    unsettled_shared_outlays_b: list[Transaction]
 
 
 def _calculate_envelope_summary(
@@ -548,19 +550,21 @@ def calculate_monthly_reconciliation(
         sum((Decimal(t.amount) for t in open_reimbursables), ZERO)
     )
 
-    unsettled_shared_outlays = list(session.scalars(_unsettled_shared_outlays_stmt()).all())
+    unsettled_shared_outlays = list(
+        session.scalars(_unsettled_shared_outlays_stmt(year, month)).all()
+    )
     unsettled_shared_outlay_a = ZERO
-    unsettled_shared_outlay_a_count = 0
+    unsettled_shared_outlays_a: list[Transaction] = []
     unsettled_shared_outlay_b = ZERO
-    unsettled_shared_outlay_b_count = 0
+    unsettled_shared_outlays_b: list[Transaction] = []
     for otx in unsettled_shared_outlays:
         oamt = quantize_money(Decimal(otx.amount))
         if otx.account == "user_a":
             unsettled_shared_outlay_a += oamt
-            unsettled_shared_outlay_a_count += 1
+            unsettled_shared_outlays_a.append(otx)
         elif otx.account == "user_b":
             unsettled_shared_outlay_b += oamt
-            unsettled_shared_outlay_b_count += 1
+            unsettled_shared_outlays_b.append(otx)
 
     return MonthlyReconciliation(
         year=year,
@@ -613,23 +617,32 @@ def calculate_monthly_reconciliation(
         open_reimbursables=open_reimbursables,
         open_reimbursables_total=open_reimbursables_total,
         unsettled_shared_outlay_a=quantize_money(unsettled_shared_outlay_a),
-        unsettled_shared_outlay_a_count=unsettled_shared_outlay_a_count,
+        unsettled_shared_outlay_a_count=len(unsettled_shared_outlays_a),
+        unsettled_shared_outlays_a=unsettled_shared_outlays_a,
         unsettled_shared_outlay_b=quantize_money(unsettled_shared_outlay_b),
-        unsettled_shared_outlay_b_count=unsettled_shared_outlay_b_count,
+        unsettled_shared_outlay_b_count=len(unsettled_shared_outlays_b),
+        unsettled_shared_outlays_b=unsettled_shared_outlays_b,
     )
 
 
-def _unsettled_shared_outlays_stmt(account: Optional[str] = None):
-    """Query för alla ännu ej kvittade 50/50-utlägg som ska ersättas av gemensamma kontot."""
+def _unsettled_shared_outlays_stmt(
+    year: int,
+    month: int,
+    account: Optional[str] = None,
+):
+    """Query för ännu ej kvittade 50/50-utlägg i en budgetperiod som ska ersättas av gemensamma kontot."""
     stmt = (
         select(Transaction)
+        .options(joinedload(Transaction.category))
         .join(Transaction.category)
         .where(
+            tx_in_period_clause(year, month),
             Transaction.split_type == "50/50",
             Transaction.is_reimbursed.is_(False),
             Transaction.amount > ZERO,
             Category.type != "income",
         )
+        .order_by(Transaction.date.desc(), Transaction.id.desc())
     )
     if account is not None:
         stmt = stmt.where(Transaction.account == account)
@@ -641,11 +654,14 @@ def _unsettled_shared_outlays_stmt(account: Optional[str] = None):
 def settle_shared_outlays_for_account(
     session: Session,
     account: str,
+    *,
+    year: int,
+    month: int,
 ) -> tuple[int, Decimal]:
-    """Markerar alla ej kvittade hushållsutlägg (50/50) för en person som kvittade."""
+    """Markerar alla ej kvittade hushållsutlägg (50/50) för en person i vald budgetperiod som kvittade."""
     if account not in ("user_a", "user_b"):
         raise ValueError("Ogiltigt konto för kvittning av utlägg.")
-    txs = list(session.scalars(_unsettled_shared_outlays_stmt(account)).all())
+    txs = list(session.scalars(_unsettled_shared_outlays_stmt(year, month, account)).all())
     if not txs:
         return 0, ZERO
     total = ZERO
