@@ -902,12 +902,39 @@ def test_deleted_budget_envelope_is_not_recreated_on_restart(tmp_path):
 
 
 def test_shared_outlays_summary_bulk_settle_and_confirmations(client, db_session, monkeypatch):
+    from datetime import date
     from app.config import Settings
+    from app.models import BudgetPeriod
+
+    today = date.today()
+    active_y, active_m = today.year, today.month
+    prev_y, prev_m = (active_y - 1, 12) if active_m == 1 else (active_y, active_m - 1)
+    active_ym_prefix = f"{active_y:04d}-{active_m:02d}"
+    prev_ym_prefix = f"{prev_y:04d}-{prev_m:02d}"
 
     custom_settings = Settings(user_a_name="Mattias", user_b_name="Anna")
     monkeypatch.setattr("app.routes.transactions.get_settings", lambda: custom_settings)
     monkeypatch.setattr("app.routes.monthly.get_settings", lambda: custom_settings)
     monkeypatch.setattr("app.web.get_settings", lambda: custom_settings)
+
+    # Föregående månad är avslutad, nuvarande månad är aktiv budgetperiod
+    db_session.add(
+        BudgetPeriod(
+            year=prev_y,
+            month=prev_m,
+            start_date=f"{prev_ym_prefix}-01",
+            end_date=f"{prev_ym_prefix}-25",
+            is_closed=True,
+        )
+    )
+    db_session.add(
+        BudgetPeriod(
+            year=active_y,
+            month=active_m,
+            start_date=f"{prev_ym_prefix}-25",
+            is_closed=False,
+        )
+    )
 
     expense_cat = Category(
         name="Mat",
@@ -928,77 +955,89 @@ def test_shared_outlays_summary_bulk_settle_and_confirmations(client, db_session
     db_session.add_all([expense_cat, income_cat])
     db_session.flush()
 
-    # Mattias (user_a): två ej kvittade 50/50-utlägg över olika månader (totalt 1 250 kr)
+    # Äldre/avslutad månad: ett ej avbockat utlägg på 5 000 kr -> ska INTE räknas med i aktiv månad!
+    mattias_prev_month = Transaction(
+        date=f"{prev_ym_prefix}-15",
+        amount=Decimal("5000.00"),
+        category_id=expense_cat.id,
+        account="user_a",
+        split_type="50/50",
+        is_reimbursed=False,
+        note="Gammal bilservice",
+        budget_year=prev_y,
+        budget_month=prev_m,
+    )
+    # Mattias (user_a) i aktiv månad: två ej kvittade 50/50-utlägg (totalt 1 250 kr)
     mattias_tx1 = Transaction(
-        date="2026-11-28",
+        date=f"{active_ym_prefix}-05",
         amount=Decimal("450.00"),
         category_id=expense_cat.id,
         account="user_a",
         split_type="50/50",
         is_reimbursed=False,
         note="ICA Maxi",
-        budget_year=2026,
-        budget_month=11,
+        budget_year=active_y,
+        budget_month=active_m,
     )
     mattias_tx2 = Transaction(
-        date="2026-12-10",
+        date=f"{active_ym_prefix}-10",
         amount=Decimal("800.00"),
         category_id=expense_cat.id,
         account="user_a",
         split_type="50/50",
         is_reimbursed=False,
         note="Willys",
-        budget_year=2026,
-        budget_month=12,
+        budget_year=active_y,
+        budget_month=active_m,
     )
     # Redan kvittat utlägg för Mattias -> ska INTE räknas med
     mattias_settled = Transaction(
-        date="2026-12-02",
+        date=f"{active_ym_prefix}-02",
         amount=Decimal("300.00"),
         category_id=expense_cat.id,
         account="user_a",
         split_type="50/50",
         is_reimbursed=True,
         note="Redan kvittad",
-        budget_year=2026,
-        budget_month=12,
+        budget_year=active_y,
+        budget_month=active_m,
     )
     # Fickpengsutlägg & jobbutlägg & inkomst & 0-kr-placeholder -> ska INTE räknas med i gemensamma utlägg
     mattias_pocket = Transaction(
-        date="2026-12-11",
+        date=f"{active_ym_prefix}-11",
         amount=Decimal("200.00"),
         category_id=expense_cat.id,
         account="user_a",
         split_type="pocket_50/50",
         is_reimbursed=False,
         note="Bio",
-        budget_year=2026,
-        budget_month=12,
+        budget_year=active_y,
+        budget_month=active_m,
     )
     mattias_job = Transaction(
-        date="2026-12-12",
+        date=f"{active_ym_prefix}-12",
         amount=Decimal("500.00"),
         category_id=expense_cat.id,
         account="user_a",
         split_type="reimbursable",
         is_reimbursed=False,
         note="Tågbiljett jobb",
-        budget_year=2026,
-        budget_month=12,
+        budget_year=active_y,
+        budget_month=active_m,
     )
     mattias_income = Transaction(
-        date="2026-12-25",
+        date=f"{active_ym_prefix}-25",
         amount=Decimal("25000.00"),
         category_id=income_cat.id,
         account="user_a",
         split_type="50/50",
         is_reimbursed=False,
         note="Lön",
-        budget_year=2026,
-        budget_month=12,
+        budget_year=active_y,
+        budget_month=active_m,
     )
     mattias_zero = Transaction(
-        date="2026-12-01",
+        date=f"{active_ym_prefix}-01",
         amount=Decimal("0.00"),
         category_id=expense_cat.id,
         account="user_a",
@@ -1006,23 +1045,24 @@ def test_shared_outlays_summary_bulk_settle_and_confirmations(client, db_session
         is_reimbursed=False,
         is_generated=True,
         note="Stående månadspost",
-        budget_year=2026,
-        budget_month=12,
+        budget_year=active_y,
+        budget_month=active_m,
     )
     # Anna (user_b): ett ej kvittat 50/50-utlägg (620 kr)
     anna_tx = Transaction(
-        date="2026-12-14",
+        date=f"{active_ym_prefix}-14",
         amount=Decimal("620.00"),
         category_id=expense_cat.id,
         account="user_b",
         split_type="50/50",
         is_reimbursed=False,
         note="Apoteket",
-        budget_year=2026,
-        budget_month=12,
+        budget_year=active_y,
+        budget_month=active_m,
     )
     db_session.add_all(
         [
+            mattias_prev_month,
             mattias_tx1,
             mattias_tx2,
             mattias_settled,
@@ -1039,14 +1079,22 @@ def test_shared_outlays_summary_bulk_settle_and_confirmations(client, db_session
     assert home.status_code == 200
     html = home.text
 
-    # Boxen Skulder sinsemellan visar varje persons ej kvittade utlägg mot gemensamma kontot
-    assert "Utlägg att betala från gemensamma kontot" in html
-    assert "1 250 kr" in html
-    assert "2 ej kvittade utlägg" in html
-    assert "620 kr" in html
-    assert "1 ej kvittat utlägg" in html
-    assert "Kvitta alla för Mattias" in html
-    assert "Kvitta alla för Anna" in html
+    # Boxen Skulder sinsemellan visar enbart aktiva periodens ej kvittade utlägg (inte 5 000 kr från avslutad månad!)
+    outlays_section = html.split('id="shared-outlays-summary"')[1].split("</section>")[0]
+    assert "Utlägg att betala från gemensamma kontot" in outlays_section
+    assert "1 250 kr" in outlays_section
+    assert "2 ej kvittade utlägg" in outlays_section
+    assert "Visa utlägg (2)" in outlays_section
+    assert "ICA Maxi" in outlays_section
+    assert "Willys" in outlays_section
+    assert "Gammal bilservice" not in outlays_section
+    assert "6 250 kr" not in outlays_section
+    assert "620 kr" in outlays_section
+    assert "1 ej kvittat utlägg" in outlays_section
+    assert "Visa utlägg (1)" in outlays_section
+    assert "Apoteket" in outlays_section
+    assert "Kvitta alla för Mattias" in outlays_section
+    assert "Kvitta alla för Anna" in outlays_section
 
     # Extra bekräftelse (hx-confirm) krävs både för bulk-kvittning och för enskilda utlägg
     assert (
@@ -1062,7 +1110,7 @@ def test_shared_outlays_summary_bulk_settle_and_confirmations(client, db_session
     assert 'hx-confirm="Markera Tågbiljett jobb (500 kr) som ersatt?"' in html
 
     # Även månadsvyn har bekräftelse på Markera ersatt för jobbutlägg
-    month_html = client.get("/month/2026/12").text
+    month_html = client.get(f"/month/{active_y}/{active_m}").text
     assert 'data-confirm="Markera Tågbiljett jobb (500 kr) som ersatt?"' in month_html
     assert 'onsubmit="return confirm(this.dataset.confirm)"' in month_html
 
@@ -1070,7 +1118,12 @@ def test_shared_outlays_summary_bulk_settle_and_confirmations(client, db_session
     settle_mattias = client.post(
         "/transactions/settle-outlays",
         headers={"HX-Request": "true"},
-        data={"account": "user_a", "source": "home"},
+        data={
+            "account": "user_a",
+            "year": str(active_y),
+            "month": str(active_m),
+            "source": "home",
+        },
     )
     assert settle_mattias.status_code == 200
     assert "Kvittade 2 utlägg (1 250 kr) för Mattias." in settle_mattias.text
@@ -1079,8 +1132,10 @@ def test_shared_outlays_summary_bulk_settle_and_confirmations(client, db_session
     assert "Kvitta alla för Mattias" not in settle_mattias.text
     assert "Kvitta alla för Anna" in settle_mattias.text
 
-    # Verifiera i databasen att enbart Mattias 50/50-utlägg (> 0 kr) kvittades
+    # Verifiera i databasen att enbart Mattias aktiva periods 50/50-utlägg (> 0 kr) kvittades
+    # och att avslutade föregående månads utlägg på 5 000 kr lämnades orört!
     for tx in (
+        mattias_prev_month,
         mattias_tx1,
         mattias_tx2,
         mattias_settled,
@@ -1092,6 +1147,7 @@ def test_shared_outlays_summary_bulk_settle_and_confirmations(client, db_session
     ):
         db_session.refresh(tx)
 
+    assert mattias_prev_month.is_reimbursed is False
     assert mattias_tx1.is_reimbursed is True
     assert mattias_tx2.is_reimbursed is True
     assert mattias_settled.is_reimbursed is True
@@ -1105,7 +1161,12 @@ def test_shared_outlays_summary_bulk_settle_and_confirmations(client, db_session
     settle_anna = client.post(
         "/transactions/settle-outlays",
         headers={"HX-Request": "true"},
-        data={"account": "user_b", "source": "month"},
+        data={
+            "account": "user_b",
+            "year": str(active_y),
+            "month": str(active_m),
+            "source": "month",
+        },
     )
     assert settle_anna.status_code == 200
     assert settle_anna.headers.get("HX-Refresh") == "true"
@@ -1120,6 +1181,7 @@ def test_shared_outlays_summary_bulk_settle_and_confirmations(client, db_session
     )
     assert bad_account.status_code == 400
     assert bad_account.headers.get("X-HTMX-Error-Swap") == "true"
+
 
 
 
